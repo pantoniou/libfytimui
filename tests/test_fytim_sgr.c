@@ -458,7 +458,7 @@ static void test_null_and_empty_safe(void)
  * a default colour and an ANSI 0-15 are left as they are. */
 static void test_legible_fg(void)
 {
-    uint32_t red = 0x4a1c1c, grey = 0x6a737d, out;
+    uint32_t red = 0x4a1c1c, grey = 0x585f66, out;
 
     out = fytim_sgr_legible_fg(0x5c4a4a, red, 0);
     CHECK(out != 0x5c4a4a);
@@ -487,8 +487,8 @@ static void test_legible_filter(void)
     size_t n = 0;
     char *out;
     const char *ok = "\x1b[38;2;255;255;255;48;2;74;28;28mhi\x1b[0m\n";
-    const char *bad = "\x1b[48;2;74;28;28m\x1b[38;2;106;115;125m# c\x1b[0m"
-                      "\x1b[38;2;106;115;125mafter\n";
+    const char *bad = "\x1b[48;2;74;28;28m\x1b[38;2;88;95;102m# c\x1b[0m"
+                      "\x1b[38;2;88;95;102mafter\n";
 
     fytim_sgr_legible_init(&l);
     CHECK(fytim_sgr_legible_filter(&l, ok, strlen(ok), &n) == NULL);
@@ -498,22 +498,22 @@ static void test_legible_filter(void)
     if(out){
         /* the text and the original escapes survive; a correction follows the
          * grey, and the grey after the reset (no background) is left alone */
-        CHECK(strstr(out, "\x1b[38;2;106;115;125m\x1b[38;2;") != NULL);
+        CHECK(strstr(out, "\x1b[38;2;88;95;102m\x1b[38;2;") != NULL);
         CHECK(strstr(out, "# c") != NULL);
-        CHECK(strstr(out, "\x1b[38;2;106;115;125mafter") != NULL);
+        CHECK(strstr(out, "\x1b[38;2;88;95;102mafter") != NULL);
         CHECK(strlen(out) == n);
         free(out);
     }
     /* the background ends and the fg returns to what the text said */
     fytim_sgr_legible_init(&l);
     {
-        const char *s2 = "\x1b[48;2;74;28;28m\x1b[38;2;106;115;125mA"
+        const char *s2 = "\x1b[48;2;74;28;28m\x1b[38;2;88;95;102mA"
                          "\x1b[49mB";
         out = fytim_sgr_legible_filter(&l, s2, strlen(s2), &n);
     }
     CHECK(out != NULL);
     if(out){
-        CHECK(strstr(out, "\x1b[49m\x1b[38;2;106;115;125mB") != NULL);
+        CHECK(strstr(out, "\x1b[49m\x1b[38;2;88;95;102mB") != NULL);
         free(out);
     }
 }

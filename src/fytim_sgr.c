@@ -489,6 +489,20 @@ static uint32_t legible_nearest(uint32_t rgb)
     return best;
 }
 
+/* @c with each channel times @g / 256, clipped. */
+static uint32_t legible_gain(uint32_t c, unsigned g)
+{
+    uint32_t out = 0;
+    int s;
+
+    for(s = 16; s >= 0; s -= 8){
+        unsigned v = (((c >> s) & 0xFFu) * g) / 256;
+
+        out |= (v > 255 ? 255u : v) << s;
+    }
+    return out;
+}
+
 uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs)
 {
     uint32_t f, b, target, lo, hi, out;
@@ -501,17 +515,49 @@ uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs)
     /* Toward the end of the range that stands farther from the background. */
     target = legible_ratio(0xFFFFFFu, b) >= legible_ratio(0x000000u, b)
            ? 0xFFFFFFu : 0x000000u;
+    /*
+     * First scale the channels, which keeps the hue and the saturation: a
+     * brighter red is still red. Only what scaling cannot reach (a channel
+     * clips at 255) is finished by a step toward the target.
+     */
     lo = f;
+    if(target == 0xFFFFFFu){
+        unsigned g_lo = 256, g_hi = 1024, g;     /* gain, 256 = 1.0 */
+        uint32_t c;
+
+        while(g_hi - g_lo > 1){
+            g = (g_lo + g_hi) / 2;
+            c = legible_gain(f, g);
+            if(legible_ratio(c, b) >= FYTIM_LEGIBLE_MIN) g_hi = g;
+            else g_lo = g;
+        }
+        lo = legible_gain(f, g_hi);
+    }else{
+        unsigned g_lo = 0, g_hi = 256, g;
+
+        while(g_hi - g_lo > 1){
+            g = (g_lo + g_hi) / 2;
+            if(legible_ratio(legible_gain(f, g), b) >= FYTIM_LEGIBLE_MIN)
+                g_lo = g;
+            else
+                g_hi = g;
+        }
+        lo = legible_gain(f, g_lo);
+    }
     hi = target;
     t_lo = 0;
     t_hi = 256;
-    /* the least step toward the target that reads, so the hue is kept */
-    while(t_hi - t_lo > 1){
-        mid = (t_lo + t_hi) / 2;
-        if(legible_ratio(legible_lerp(lo, hi, mid), b) >= FYTIM_LEGIBLE_MIN)
-            t_hi = mid;
-        else
-            t_lo = mid;
+    if(legible_ratio(lo, b) >= FYTIM_LEGIBLE_MIN){
+        t_hi = 0;
+    }else{
+        while(t_hi - t_lo > 1){
+            mid = (t_lo + t_hi) / 2;
+            if(legible_ratio(legible_lerp(lo, hi, mid), b) >=
+               FYTIM_LEGIBLE_MIN)
+                t_hi = mid;
+            else
+                t_lo = mid;
+        }
     }
     out = legible_lerp(lo, hi, t_hi);
     if(fg & FYTIM_COLOR_INDEXED)
