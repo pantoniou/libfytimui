@@ -1841,7 +1841,7 @@ static int surface_row_text(const struct fytim_surface *sf, int row,
     memset(&prev, 0, sizeof prev);
     for(col = 0; col <= last; col++){
         cell = &sf->grid[(size_t)row * (size_t)sf->cols + (size_t)col];
-        st.fg = cell->fg;
+        st.fg = fytim_sgr_legible_fg(cell->fg, cell->bg, cell->attrs);
         st.bg = cell->bg;
         st.attrs = cell->attrs;
         st.link = NULL;
@@ -4394,7 +4394,8 @@ static TimuiStyle timui_style_from_sgr_(const struct fytim_sgr_style *s,
 {
     TimuiStyle st;
 
-    st.fg = s->fg == FYTIM_COLOR_DEFAULT ? base.fg : sgr_color_(s->fg);
+    st.fg = s->fg == FYTIM_COLOR_DEFAULT ? base.fg
+          : sgr_color_(fytim_sgr_legible_fg(s->fg, s->bg, s->attrs));
     st.bg = s->bg == FYTIM_COLOR_DEFAULT ? base.bg : sgr_color_(s->bg);
     st.attrs = base.attrs;
     if(s->attrs & FYTIM_ATTR_BOLD)      st.attrs |= TIMUI_ATTR_BOLD;
@@ -4414,7 +4415,9 @@ static bool draw_run_(void *user, const char *text, size_t len,
     TimuiStr s;
     size_t i, start = 0;
     st.fg = style->fg == FYTIM_COLOR_DEFAULT ? ctx->base.fg
-                                             : sgr_color_(style->fg);
+                                             : sgr_color_(fytim_sgr_legible_fg(
+                                                   style->fg, style->bg,
+                                                   style->attrs));
     st.bg = style->bg == FYTIM_COLOR_DEFAULT ? ctx->base.bg
                                              : sgr_color_(style->bg);
     st.attrs = ctx->base.attrs;
@@ -4649,7 +4652,9 @@ static void draw_surface(TimuiFrame *f, TimuiCellBuffer *buf,
             bool cursor;
 
             cell = &sf->grid[(size_t)row * (size_t)sf->cols + (size_t)col];
-            st = timui_style_make(sgr_color_(cell->fg), sgr_color_(cell->bg),
+            st = timui_style_make(sgr_color_(fytim_sgr_legible_fg(
+                                      cell->fg, cell->bg, cell->attrs)),
+                                  sgr_color_(cell->bg),
                                   timui_attrs_from_fytim_(cell->attrs));
             /* The cursor is a reverse-video cell: the cursor of the terminal
              * belongs to the prompt, and a surface is watched while the user
