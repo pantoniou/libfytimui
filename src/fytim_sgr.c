@@ -518,3 +518,104 @@ uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs)
         return FYTIM_COLOR_INDEXED | legible_nearest(out);
     return out;
 }
+
+void fytim_sgr_legible_init(struct fytim_sgr_legible *l)
+{
+    if(!l) return;
+    fytim_sgr_init(&l->p);
+    l->corrected = false;
+}
+
+/* The sequence that sets the foreground to @fg, or "" never: 39 for default. */
+static size_t legible_fg_seq(uint32_t fg, char *out, size_t cap)
+{
+    int n;
+
+    if(fg == FYTIM_COLOR_DEFAULT)
+        n = snprintf(out, cap, "\x1b[39m");
+    else if(fg & FYTIM_COLOR_INDEXED)
+        n = snprintf(out, cap, "\x1b[38;5;%um", fg & 0xFFu);
+    else
+        n = snprintf(out, cap, "\x1b[38;2;%u;%u;%um", (fg >> 16) & 0xFFu,
+                     (fg >> 8) & 0xFFu, fg & 0xFFu);
+    return n < 0 || (size_t)n >= cap ? 0 : (size_t)n;
+}
+
+static bool legible_put(char **out, size_t *o, size_t *cap, const char *s,
+                        size_t n)
+{
+    if(*o + n + 1 > *cap){
+        size_t nc = (*o + n + 1) * 2;
+        char *g = realloc(*out, nc);
+
+        if(!g) return false;
+        *out = g;
+        *cap = nc;
+    }
+    memcpy(*out + *o, s, n);
+    *o += n;
+    return true;
+}
+
+static bool legible_sink(void *user, const char *text, size_t len,
+                         const struct fytim_sgr_style *style)
+{
+    (void)user; (void)text; (void)len; (void)style;
+    return true;
+}
+
+char *fytim_sgr_legible_filter(struct fytim_sgr_legible *l, const char *buf,
+                               size_t len, size_t *out_len)
+{
+    char *out = NULL, seq[48];
+    size_t o = 0, cap = 0, done = 0, i = 0, n;
+
+    if(!l || !buf) return NULL;
+    while(i < len){
+        size_t j;
+        uint32_t want;
+
+        if(buf[i] != '\x1b'){ i++; continue; }
+        if(i + 1 < len && buf[i + 1] == ']'){        /* OSC: no styling */
+            for(j = i + 2; j < len; j++){
+                if(buf[j] == '\a'){ j++; break; }
+                if(buf[j] == '\x1b' && j + 1 < len && buf[j + 1] == '\\'){
+                    j += 2;
+                    break;
+                }
+            }
+            i = j > len ? len : j;
+            continue;
+        }
+        if(i + 1 >= len || buf[i + 1] != '['){ i++; continue; }
+        for(j = i + 2; j < len; j++)
+            if((unsigned char)buf[j] >= 0x40 && (unsigned char)buf[j] <= 0x7E)
+                break;
+        if(j >= len){ i = len; break; }      /* an incomplete sequence */
+        j++;
+        if(buf[j - 1] != 'm'){ i = j; continue; }
+
+        fytim_sgr_feed(&l->p, buf + i, j - i, legible_sink, NULL);
+        want = fytim_sgr_legible_fg(l->p.style.fg, l->p.style.bg,
+                                    l->p.style.attrs);
+        if(want != l->p.style.fg || l->corrected){
+            n = legible_fg_seq(want, seq, sizeof seq);
+            if(n && (!legible_put(&out, &o, &cap, buf + done, j - done) ||
+                     !legible_put(&out, &o, &cap, seq, n))){
+                free(out);
+                return NULL;
+            }
+            if(n) done = j;
+            l->corrected = want != l->p.style.fg;
+        }
+        i = j;
+    }
+    if(!out) return NULL;
+    if(!legible_put(&out, &o, &cap, buf + done, len - done)){
+        free(out);
+        return NULL;
+    }
+    out[o] = '\0';
+    *out_len = o;
+    return out;
+}

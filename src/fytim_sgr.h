@@ -102,4 +102,25 @@ size_t fytim_sgr_style_emit(const struct fytim_sgr_style *style,
  */
 uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs);
 
+/*
+ * A stream filter that applies fytim_sgr_legible_fg() to SGR text: after each
+ * SGR sequence whose state is not legible it adds the sequence that corrects
+ * the foreground, and one that restores it when the state is legible again.
+ * The filter keeps its state across calls, as the stream does.
+ */
+struct fytim_sgr_legible {
+    struct fytim_sgr_parser p;
+    bool corrected;      /* the terminal holds a foreground this added */
+};
+
+void fytim_sgr_legible_init(struct fytim_sgr_legible *l);
+
+/*
+ * Filter @buf. Returns a malloc'd copy with the corrections, with *out_len
+ * set, or NULL when the text needs none (or memory ran out): the caller then
+ * uses @buf as it is.
+ */
+char *fytim_sgr_legible_filter(struct fytim_sgr_legible *l, const char *buf,
+                               size_t len, size_t *out_len);
+
 #endif /* FYTIM_SGR_H */

@@ -481,6 +481,43 @@ static void test_legible_fg(void)
     CHECK(out & FYTIM_COLOR_INDEXED);
 }
 
+static void test_legible_filter(void)
+{
+    struct fytim_sgr_legible l;
+    size_t n = 0;
+    char *out;
+    const char *ok = "\x1b[38;2;255;255;255;48;2;74;28;28mhi\x1b[0m\n";
+    const char *bad = "\x1b[48;2;74;28;28m\x1b[38;2;106;115;125m# c\x1b[0m"
+                      "\x1b[38;2;106;115;125mafter\n";
+
+    fytim_sgr_legible_init(&l);
+    CHECK(fytim_sgr_legible_filter(&l, ok, strlen(ok), &n) == NULL);
+    CHECK(fytim_sgr_legible_filter(&l, "plain\n", 6, &n) == NULL);
+    out = fytim_sgr_legible_filter(&l, bad, strlen(bad), &n);
+    CHECK(out != NULL);
+    if(out){
+        /* the text and the original escapes survive; a correction follows the
+         * grey, and the grey after the reset (no background) is left alone */
+        CHECK(strstr(out, "\x1b[38;2;106;115;125m\x1b[38;2;") != NULL);
+        CHECK(strstr(out, "# c") != NULL);
+        CHECK(strstr(out, "\x1b[38;2;106;115;125mafter") != NULL);
+        CHECK(strlen(out) == n);
+        free(out);
+    }
+    /* the background ends and the fg returns to what the text said */
+    fytim_sgr_legible_init(&l);
+    {
+        const char *s2 = "\x1b[48;2;74;28;28m\x1b[38;2;106;115;125mA"
+                         "\x1b[49mB";
+        out = fytim_sgr_legible_filter(&l, s2, strlen(s2), &n);
+    }
+    CHECK(out != NULL);
+    if(out){
+        CHECK(strstr(out, "\x1b[49m\x1b[38;2;106;115;125mB") != NULL);
+        free(out);
+    }
+}
+
 int main(int argc, char **argv)
 {
     struct { const char *name; void (*fn)(void); } tests[] = {
@@ -506,6 +543,7 @@ int main(int argc, char **argv)
         { "style_emit_roundtrip", test_style_emit_roundtrip },
         { "style_emit_default_and_tiny", test_style_emit_default_and_tiny },
         { "legible_fg", test_legible_fg },
+        { "legible_filter", test_legible_filter },
     };
     size_t i, n = sizeof(tests) / sizeof(tests[0]);
 
