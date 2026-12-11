@@ -88,4 +88,18 @@ void fytim_sgr_feed(struct fytim_sgr_parser *p, const char *buf, size_t len,
 size_t fytim_sgr_style_emit(const struct fytim_sgr_style *style,
                             char *out, size_t cap);
 
+/* The lowest contrast ratio (WCAG-like, 1 to 21) a foreground keeps against a
+ * background that is not the terminal default. */
+#define FYTIM_LEGIBLE_MIN 4.5
+
+/*
+ * The foreground @fg as it is drawn over @bg: @fg itself when it reads on @bg,
+ * else @fg moved toward white or black, whichever reaches the ratio, until it
+ * does. A colour is only judged when its value is known: 0xRRGGBB, or an
+ * indexed colour of the xterm cube and grey ramp (16-255). The default colours,
+ * the ANSI 0-15 that the terminal theme defines, and a reversed cell are
+ * returned as they are. An RGB @fg stays RGB and an indexed one stays indexed.
+ */
+uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs);
+
 #endif /* FYTIM_SGR_H */

@@ -454,6 +454,33 @@ static void test_null_and_empty_safe(void)
     CHECK(c.n == 0);
 }
 
+/* A comment grey over a diff red is moved until it reads; a colour that reads,
+ * a default colour and an ANSI 0-15 are left as they are. */
+static void test_legible_fg(void)
+{
+    uint32_t red = 0x4a1c1c, grey = 0x6a737d, out;
+
+    out = fytim_sgr_legible_fg(0x5c4a4a, red, 0);
+    CHECK(out != 0x5c4a4a);
+    out = fytim_sgr_legible_fg(grey, red, 0);
+    CHECK(out != grey);
+    CHECK(out > grey);                       /* lighter on a dark ground */
+    CHECK(fytim_sgr_legible_fg(0xffffff, red, 0) == 0xffffff);
+    CHECK(fytim_sgr_legible_fg(FYTIM_COLOR_DEFAULT, red, 0) ==
+          FYTIM_COLOR_DEFAULT);
+    CHECK(fytim_sgr_legible_fg(grey, FYTIM_COLOR_DEFAULT, 0) == grey);
+    CHECK(fytim_sgr_legible_fg(FYTIM_COLOR_INDEXED | 8, red, 0) ==
+          (FYTIM_COLOR_INDEXED | 8));
+    CHECK(fytim_sgr_legible_fg(grey, red, FYTIM_ATTR_REVERSE) == grey);
+    /* dark text over a light wash gets darker */
+    out = fytim_sgr_legible_fg(0xb0b0b0, 0xd0f0d0, 0);
+    CHECK(out < 0xb0b0b0);
+    /* an indexed colour stays indexed */
+    out = fytim_sgr_legible_fg(FYTIM_COLOR_INDEXED | 240,
+                               FYTIM_COLOR_INDEXED | 52, 0);
+    CHECK(out & FYTIM_COLOR_INDEXED);
+}
+
 int main(int argc, char **argv)
 {
     struct { const char *name; void (*fn)(void); } tests[] = {
@@ -478,6 +505,7 @@ int main(int argc, char **argv)
         { "runs_never_split_utf8", test_runs_never_split_utf8 },
         { "style_emit_roundtrip", test_style_emit_roundtrip },
         { "style_emit_default_and_tiny", test_style_emit_default_and_tiny },
+        { "legible_fg", test_legible_fg },
     };
     size_t i, n = sizeof(tests) / sizeof(tests[0]);
 

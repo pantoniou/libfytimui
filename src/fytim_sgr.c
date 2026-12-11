@@ -413,3 +413,108 @@ size_t fytim_sgr_style_emit(const struct fytim_sgr_style *style,
     }
     return (size_t)n;
 }
+
+/* ---- legibility of a foreground over a background ------------------------ */
+
+/* The RGB of a colour whose value is known, or false. */
+static bool legible_rgb(uint32_t c, uint32_t *rgb)
+{
+    unsigned i;
+
+    if(c == FYTIM_COLOR_DEFAULT || c == FYTIM_COLOR_REVERSED) return false;
+    if(!(c & FYTIM_COLOR_INDEXED)){
+        if(c & 0xFF000000u) return false;
+        *rgb = c;
+        return true;
+    }
+    i = c & 0xFFu;
+    if(i < 16) return false;                /* the theme of the terminal */
+    if(i >= 232){
+        unsigned v = 8 + (i - 232) * 10;
+        *rgb = (v << 16) | (v << 8) | v;
+    }else{
+        static const unsigned lvl[6] = { 0, 95, 135, 175, 215, 255 };
+        i -= 16;
+        *rgb = (lvl[i / 36] << 16) | (lvl[(i / 6) % 6] << 8) | lvl[i % 6];
+    }
+    return true;
+}
+
+/* Relative luminance, with the gamma of sRGB taken as 2. */
+static double legible_lum(uint32_t rgb)
+{
+    double r = (double)((rgb >> 16) & 0xFFu) / 255.0;
+    double g = (double)((rgb >> 8) & 0xFFu) / 255.0;
+    double b = (double)(rgb & 0xFFu) / 255.0;
+
+    return 0.2126 * r * r + 0.7152 * g * g + 0.0722 * b * b;
+}
+
+static double legible_ratio(uint32_t a, uint32_t b)
+{
+    double la = legible_lum(a), lb = legible_lum(b), t;
+
+    if(la < lb){ t = la; la = lb; lb = t; }
+    return (la + 0.05) / (lb + 0.05);
+}
+
+static uint32_t legible_lerp(uint32_t a, uint32_t b, unsigned t /* 0-256 */)
+{
+    uint32_t out = 0;
+    int s;
+
+    for(s = 16; s >= 0; s -= 8){
+        unsigned x = (a >> s) & 0xFFu, y = (b >> s) & 0xFFu;
+        out |= ((x * (256 - t) + y * t) / 256) << s;
+    }
+    return out;
+}
+
+/* The xterm 16-255 entry nearest @rgb. */
+static uint32_t legible_nearest(uint32_t rgb)
+{
+    uint32_t best = 16, i, c, bd = 0xFFFFFFFFu;
+
+    for(i = 16; i < 256; i++){
+        int dr, dg, db;
+        uint32_t d;
+
+        if(!legible_rgb(FYTIM_COLOR_INDEXED | i, &c)) continue;
+        dr = (int)((rgb >> 16) & 0xFF) - (int)((c >> 16) & 0xFF);
+        dg = (int)((rgb >> 8) & 0xFF) - (int)((c >> 8) & 0xFF);
+        db = (int)(rgb & 0xFF) - (int)(c & 0xFF);
+        d = (uint32_t)(dr * dr + dg * dg + db * db);
+        if(d < bd){ bd = d; best = i; }
+    }
+    return best;
+}
+
+uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs)
+{
+    uint32_t f, b, target, lo, hi, out;
+    unsigned t_lo, t_hi, mid;
+
+    if(attrs & FYTIM_ATTR_REVERSE) return fg;
+    if(!legible_rgb(fg, &f) || !legible_rgb(bg, &b)) return fg;
+    if(legible_ratio(f, b) >= FYTIM_LEGIBLE_MIN) return fg;
+
+    /* Toward the end of the range that stands farther from the background. */
+    target = legible_ratio(0xFFFFFFu, b) >= legible_ratio(0x000000u, b)
+           ? 0xFFFFFFu : 0x000000u;
+    lo = f;
+    hi = target;
+    t_lo = 0;
+    t_hi = 256;
+    /* the least step toward the target that reads, so the hue is kept */
+    while(t_hi - t_lo > 1){
+        mid = (t_lo + t_hi) / 2;
+        if(legible_ratio(legible_lerp(lo, hi, mid), b) >= FYTIM_LEGIBLE_MIN)
+            t_hi = mid;
+        else
+            t_lo = mid;
+    }
+    out = legible_lerp(lo, hi, t_hi);
+    if(fg & FYTIM_COLOR_INDEXED)
+        return FYTIM_COLOR_INDEXED | legible_nearest(out);
+    return out;
+}
