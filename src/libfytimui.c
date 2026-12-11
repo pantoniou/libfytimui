@@ -953,6 +953,11 @@ static void commit_norm(struct fytim *ft, const char *buf, size_t len)
     free(norm);
 }
 
+void fytim_set_legibility(double ratio)
+{
+    fytim_sgr_legible_set_min(ratio);
+}
+
 enum fytim_result fytim_clear_screen(struct fytim *ft)
 {
     if(!ft || !ft->ui) return FYTIM_ERR_INVALID;

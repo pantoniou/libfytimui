@@ -481,6 +481,21 @@ static void test_legible_fg(void)
     CHECK(out & FYTIM_COLOR_INDEXED);
 }
 
+static void test_legible_setting(void)
+{
+    uint32_t red = 0x4a1c1c, grey = 0x585f66;
+
+    CHECK(fytim_sgr_legible_min() == FYTIM_LEGIBLE_MIN);
+    fytim_sgr_legible_set_min(0);
+    CHECK(fytim_sgr_legible_fg(grey, red, 0) == grey);   /* off */
+    fytim_sgr_legible_set_min(1.2);
+    CHECK(fytim_sgr_legible_fg(grey, red, 0) == grey);   /* a low bar */
+    fytim_sgr_legible_set_min(99);
+    CHECK(fytim_sgr_legible_min() == 21);
+    fytim_sgr_legible_set_min(FYTIM_LEGIBLE_MIN);
+    CHECK(fytim_sgr_legible_fg(grey, red, 0) != grey);
+}
+
 static void test_legible_filter(void)
 {
     struct fytim_sgr_legible l;
@@ -543,6 +558,7 @@ int main(int argc, char **argv)
         { "style_emit_roundtrip", test_style_emit_roundtrip },
         { "style_emit_default_and_tiny", test_style_emit_default_and_tiny },
         { "legible_fg", test_legible_fg },
+        { "legible_setting", test_legible_setting },
         { "legible_filter", test_legible_filter },
     };
     size_t i, n = sizeof(tests) / sizeof(tests[0]);

@@ -72,6 +72,16 @@ enum fytim_result fytim_size(const struct fytim *ft, int *w, int *h) FYTIM_EXPOR
 typedef void (*fytim_output_tap)(const void *data, size_t len, void *user);
 enum fytim_result fytim_set_output_tap(struct fytim *ft, fytim_output_tap tap,
                                        void *user) FYTIM_EXPORT;
+/*
+ * The lowest contrast ratio (1 to 21) between text and a background that is
+ * not the terminal default. Text below it is moved toward white or black,
+ * keeping its hue as far as it can, until it reads; 0 turns the correction
+ * off. The default is 2.5. Colours whose value the library does not know (the
+ * terminal defaults and ANSI 0-15) are never changed. The setting is
+ * process-wide and applies from the next frame or commit.
+ */
+void fytim_set_legibility(double ratio) FYTIM_EXPORT;
+
 /* Whether the terminal takes 24-bit colour, which mixing a ground needs. */
 bool fytim_truecolor(const struct fytim *ft) FYTIM_EXPORT;
 

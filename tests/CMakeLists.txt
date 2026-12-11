@@ -595,7 +595,7 @@ foreach(t plain_text bold_run combined_params truecolor indexed_color
           osc8_link_malformed_and_opt_in malformed_input_safe
           overlong_escape_safe null_and_empty_safe
           style_emit_roundtrip style_emit_default_and_tiny
-          legible_fg legible_filter
+          legible_fg legible_setting legible_filter
           runs_never_split_utf8)
     add_test(NAME fytim.sgr.${t} COMMAND test_fytim_sgr ${t})
 endforeach()

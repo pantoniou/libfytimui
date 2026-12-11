@@ -416,6 +416,18 @@ size_t fytim_sgr_style_emit(const struct fytim_sgr_style *style,
 
 /* ---- legibility of a foreground over a background ------------------------ */
 
+static double legible_min = FYTIM_LEGIBLE_MIN;
+
+void fytim_sgr_legible_set_min(double ratio)
+{
+    legible_min = ratio < 0 ? 0 : ratio > 21 ? 21 : ratio;
+}
+
+double fytim_sgr_legible_min(void)
+{
+    return legible_min;
+}
+
 /* The RGB of a colour whose value is known, or false. */
 static bool legible_rgb(uint32_t c, uint32_t *rgb)
 {
@@ -508,9 +520,9 @@ uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs)
     uint32_t f, b, target, lo, hi, out;
     unsigned t_lo, t_hi, mid;
 
-    if(attrs & FYTIM_ATTR_REVERSE) return fg;
+    if(legible_min <= 0 || (attrs & FYTIM_ATTR_REVERSE)) return fg;
     if(!legible_rgb(fg, &f) || !legible_rgb(bg, &b)) return fg;
-    if(legible_ratio(f, b) >= FYTIM_LEGIBLE_MIN) return fg;
+    if(legible_ratio(f, b) >= legible_min) return fg;
 
     /* Toward the end of the range that stands farther from the background. */
     target = legible_ratio(0xFFFFFFu, b) >= legible_ratio(0x000000u, b)
@@ -528,7 +540,7 @@ uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs)
         while(g_hi - g_lo > 1){
             g = (g_lo + g_hi) / 2;
             c = legible_gain(f, g);
-            if(legible_ratio(c, b) >= FYTIM_LEGIBLE_MIN) g_hi = g;
+            if(legible_ratio(c, b) >= legible_min) g_hi = g;
             else g_lo = g;
         }
         lo = legible_gain(f, g_hi);
@@ -537,7 +549,7 @@ uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs)
 
         while(g_hi - g_lo > 1){
             g = (g_lo + g_hi) / 2;
-            if(legible_ratio(legible_gain(f, g), b) >= FYTIM_LEGIBLE_MIN)
+            if(legible_ratio(legible_gain(f, g), b) >= legible_min)
                 g_lo = g;
             else
                 g_hi = g;
@@ -547,13 +559,13 @@ uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs)
     hi = target;
     t_lo = 0;
     t_hi = 256;
-    if(legible_ratio(lo, b) >= FYTIM_LEGIBLE_MIN){
+    if(legible_ratio(lo, b) >= legible_min){
         t_hi = 0;
     }else{
         while(t_hi - t_lo > 1){
             mid = (t_lo + t_hi) / 2;
             if(legible_ratio(legible_lerp(lo, hi, mid), b) >=
-               FYTIM_LEGIBLE_MIN)
+               legible_min)
                 t_hi = mid;
             else
                 t_lo = mid;

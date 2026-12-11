@@ -88,9 +88,14 @@ void fytim_sgr_feed(struct fytim_sgr_parser *p, const char *buf, size_t len,
 size_t fytim_sgr_style_emit(const struct fytim_sgr_style *style,
                             char *out, size_t cap);
 
-/* The lowest contrast ratio (WCAG-like, 1 to 21) a foreground keeps
+/* The default lowest contrast ratio (WCAG-like, 1 to 21) a foreground keeps
  * against a background that is not the terminal default. */
-#define FYTIM_LEGIBLE_MIN 3.0
+#define FYTIM_LEGIBLE_MIN 2.5
+
+/* The ratio in force; 0 turns the correction off. It is process-wide, as the
+ * terminal is. Values below 0 or above 21 are clamped. */
+void fytim_sgr_legible_set_min(double ratio);
+double fytim_sgr_legible_min(void);
 
 /*
  * The foreground @fg as it is drawn over @bg: @fg itself when it reads on @bg,
