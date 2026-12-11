@@ -53,6 +53,15 @@ enum fytim_result fytim_commit(struct fytim *ft, const char *buf, size_t len) FY
  */
 enum fytim_result fytim_clear_screen(struct fytim *ft) FYTIM_EXPORT;
 
+/*
+ * Draw the next frame in full. A frame normally writes only the cells that
+ * differ from what the library last drew, which is right while the terminal
+ * shows that. A host calls this when it does not: a recording that starts in
+ * the middle of a session, or a program that drew over the screen and
+ * returned. Every cell, blanks included, is written again.
+ */
+enum fytim_result fytim_redraw(struct fytim *ft) FYTIM_EXPORT;
+
 /* The transcript's live tail: the agent's standard output while it is
  * still being produced. It flows straight into the transcript -- frozen
  * lines go through fytim_commit as they stabilize and the tail is replaced

@@ -966,6 +966,14 @@ enum fytim_result fytim_clear_screen(struct fytim *ft)
     return FYTIM_OK;
 }
 
+enum fytim_result fytim_redraw(struct fytim *ft)
+{
+    if(!ft || !ft->ui) return FYTIM_ERR_INVALID;
+    if(ft->closed) return FYTIM_ERR_CLOSED;
+    timui_full_redraw(ft->ui);
+    return FYTIM_OK;
+}
+
 enum fytim_result fytim_commit(struct fytim *ft, const char *buf, size_t len)
 {
     if(!ft || (!buf && len)) return FYTIM_ERR_INVALID;

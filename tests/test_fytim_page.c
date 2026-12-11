@@ -768,6 +768,31 @@ static void test_the_alt_screen_is_left_and_taken_again(void)
     close(master);
 }
 
+/* A frame writes only what changed. A redraw writes the page again, whole, for
+ * a terminal that does not show what the library last drew. */
+static void test_a_redraw_writes_the_page_again(void)
+{
+    struct harness h;
+    char buf[65536];
+    size_t n;
+
+    if(!h_open(&h)){ CHECK(0); return; }
+    CHECK(set_rows(&h, "REDRAW-ME\n") == FYTIM_OK);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    n = h_out(&h, buf, sizeof buf);
+    CHECK(contains(buf, n, "REDRAW-ME"));
+    /* nothing changed: the frame has nothing to say about the page */
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    n = h_out(&h, buf, sizeof buf);
+    CHECK(!contains(buf, n, "REDRAW-ME"));
+    CHECK(fytim_redraw(h.ft) == FYTIM_OK);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    n = h_out(&h, buf, sizeof buf);
+    CHECK(contains(buf, n, "REDRAW-ME"));
+    CHECK(fytim_redraw(NULL) == FYTIM_ERR_INVALID);
+    h_close(&h);
+}
+
 /* A turn of the wheel names the region of the page under it, the last of the
  * regions that hold the cell; a page key names none. */
 static void test_a_wheel_names_the_region_under_it(void)
@@ -1934,6 +1959,7 @@ static const struct { const char *name; void (*fn)(void); } cases[] = {
     { "copy_is_written_whole_under_backpressure",
       test_copy_is_written_whole_under_backpressure },
     { "a_text_region_is_accepted", test_a_text_region_is_accepted },
+    { "a_redraw_writes_the_page_again", test_a_redraw_writes_the_page_again },
     { "the_alt_screen_is_left_and_taken_again",
       test_the_alt_screen_is_left_and_taken_again },
     { "a_wheel_names_the_region_under_it",
