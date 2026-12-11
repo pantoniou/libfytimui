@@ -6559,6 +6559,14 @@ enum fytim_result fytim_copy(struct fytim *ft, const char *text, size_t len)
     return FYTIM_OK;
 }
 
+enum fytim_result fytim_emit(struct fytim *ft, const void *data, size_t len)
+{
+    if(!ft || !data || !len || len > INT_MAX) return FYTIM_ERR_INVALID;
+    if(ft->closed) return FYTIM_ERR_CLOSED;
+    return timui_write_all_(ft->out_fd, data, len) == (int)len ?
+           FYTIM_OK : FYTIM_ERR_IO;
+}
+
 bool fytim_page_active(const struct fytim *ft)
 {
     return ft && ft->page_set;

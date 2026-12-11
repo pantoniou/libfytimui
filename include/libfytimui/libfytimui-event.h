@@ -143,6 +143,19 @@ bool fytim_next_event(struct fytim *ft, struct fytim_event *out) FYTIM_EXPORT;
 enum fytim_result fytim_copy(struct fytim *ft, const char *text,
                              size_t len) FYTIM_EXPORT;
 
+/*
+ * Write the @len bytes of @data to the terminal as they are: a control
+ * string of the host, such as a program status or a window title. The write
+ * is whole: the library waits for a terminal that is slow to read, and does
+ * not return with a string cut off, because a terminal does not act on one.
+ * The bytes go out between frames, which the single thread of the host
+ * guarantees, and the output tap does not see them, as with fytim_copy().
+ * FYTIM_ERR_INVALID for no data, FYTIM_ERR_CLOSED after the UI has shut
+ * down, FYTIM_ERR_IO when the terminal cannot be written.
+ */
+enum fytim_result fytim_emit(struct fytim *ft, const void *data,
+                             size_t len) FYTIM_EXPORT;
+
 /* Clear the selection the library draws over a text region, as a host does
  * when the text under it moves. */
 void fytim_selection_clear(struct fytim *ft) FYTIM_EXPORT;
