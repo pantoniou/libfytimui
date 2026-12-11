@@ -344,6 +344,8 @@ struct fytim {
     int pending_commit_rows;       /* rows committed since the last pump */
     /* running SGR state of the transcript stream, carried across commits */
     struct fytim_sgr_parser commit_sgr;
+    /* the stream the terminal sees: committed text that reads on its ground */
+    struct fytim_sgr_legible commit_legible;
 
     /* The page the host rendered. While it is set it is the live region, and
      * the band stack is not drawn. The rows and the region ids are owned. */
@@ -480,6 +482,7 @@ struct fytim *fytim_create(const struct fytim_cfg *cfg)
     ft->pst.cap   = sizeof ft->input;
     ft->comps.owner = ft;
     fytim_sgr_init(&ft->commit_sgr);
+    fytim_sgr_legible_init(&ft->commit_legible);
     ft->term_w = 80;
     ft->term_h = 24;
     (void)timui_term_size(tcfg.output_fd, &ft->term_w, &ft->term_h);
@@ -928,14 +931,25 @@ static void commit_norm(struct fytim *ft, const char *buf, size_t len)
 {
     size_t nlen = 0, i;
     char *norm = sgr_rowsafe(&ft->commit_sgr, buf, len, &nlen);
+    char *legible;
+    size_t llen = 0;
     TimuiStr s;
     s.ptr = norm ? norm : (char *)buf;
     s.len = norm ? nlen : len;
+    /* A foreground that does not read on the background it is drawn over is
+     * corrected before it reaches the terminal. */
+    legible = fytim_sgr_legible_filter(&ft->commit_legible, s.ptr, s.len,
+                                       &llen);
+    if(legible){
+        s.ptr = legible;
+        s.len = llen;
+    }
     for(i = 0; i < len; i++)
         if(buf[i] == '\n') ft->pending_commit_rows++;
     if(len && buf[len - 1] != '\n')
         ft->pending_commit_rows++;    /* the emit appends the final '\n' */
     timui_inline_commit(ft->ui, s);   /* copies; batched until the pump */
+    free(legible);
     free(norm);
 }
 
