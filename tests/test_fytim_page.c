@@ -642,6 +642,77 @@ static void test_copy_is_written_whole_under_backpressure(void)
     h_close(&h);
 }
 
+/* The host sends a control string of its own, such as a status for the
+ * terminal. It reaches the terminal as it is, and a bad call sends nothing. */
+static void test_emit_sends_the_bytes(void)
+{
+    struct harness h;
+    char buf[1024];
+    size_t n;
+
+    if(!h_open_alt(&h, false)){ CHECK(0); return; }
+    CHECK(fytim_emit(h.ft, "\x1b]7501;state=idle\x1b\\", 19) == FYTIM_OK);
+    n = h_out(&h, buf, sizeof buf);
+    CHECK(contains(buf, n, "\x1b]7501;state=idle\x1b\\"));
+    CHECK(fytim_emit(h.ft, NULL, 1) == FYTIM_ERR_INVALID);
+    CHECK(fytim_emit(h.ft, "x", 0) == FYTIM_ERR_INVALID);
+    CHECK(fytim_emit(NULL, "x", 1) == FYTIM_ERR_INVALID);
+    h_close(&h);
+}
+
+/* A string reaches a terminal that is slow to read whole: the output is
+ * non-blocking and full, and a cut-off control string would break the
+ * terminal. */
+#define EMIT_TEXT (200 * 1024)
+static void test_emit_is_written_whole_under_backpressure(void)
+{
+    static char seen[EMIT_TEXT + 512 * 1024];
+    static char text[EMIT_TEXT];
+    char chunk[4096];
+    struct harness h;
+    struct pollfd pfd;
+    size_t len = 0;
+    const char *at;
+    ssize_t r;
+    pid_t pid;
+    int fl, status = 0, done = 0, polls = 0;
+
+    if(!h_open_alt(&h, false)){ CHECK(0); return; }
+    fl = fcntl(h.out[1], F_GETFL, 0);
+    CHECK(fl >= 0 && fcntl(h.out[1], F_SETFL, fl | O_NONBLOCK) == 0);
+    memset(chunk, 'x', sizeof chunk);
+    while(write(h.out[1], chunk, sizeof chunk) > 0)
+        ;
+    memset(text, 'a', sizeof text);
+    pid = fork();
+    if(pid == 0)
+        _exit(fytim_emit(h.ft, text, sizeof text) == FYTIM_OK ? 0 : 1);
+    CHECK(pid > 0);
+    pfd.fd = h.out[0];
+    pfd.events = POLLIN;
+    while(pid > 0 && len < sizeof seen){
+        r = read(h.out[0], seen + len,
+                 sizeof seen - len < 256 ? sizeof seen - len : 256);
+        if(r > 0){
+            len += (size_t)r;
+            continue;
+        }
+        if(done)
+            break;
+        if(waitpid(pid, &status, WNOHANG) == pid){
+            done = 1;
+            continue;
+        }
+        if(++polls > 30)
+            break;
+        (void)poll(&pfd, 1, 1000);
+    }
+    CHECK(done && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    at = find_bytes(seen, len, text, sizeof text);
+    CHECK(at != NULL);
+    h_close(&h);
+}
+
 /* Read what the terminal at @master was sent within a quarter of a second. */
 static size_t pty_read(int master, char *buf, size_t cap)
 {
@@ -1857,6 +1928,9 @@ static const struct { const char *name; void (*fn)(void); } cases[] = {
     { "a_click_or_a_drag_outside_selects_nothing",
       test_a_click_or_a_drag_outside_selects_nothing },
     { "copy_needs_the_clipboard", test_copy_needs_the_clipboard },
+    { "emit_sends_the_bytes", test_emit_sends_the_bytes },
+    { "emit_is_written_whole_under_backpressure",
+      test_emit_is_written_whole_under_backpressure },
     { "copy_is_written_whole_under_backpressure",
       test_copy_is_written_whole_under_backpressure },
     { "a_text_region_is_accepted", test_a_text_region_is_accepted },

@@ -312,6 +312,7 @@ foreach(t a_page_is_set_and_cleared a_page_replaces_the_band_stack
           the_alt_screen_takes_the_terminal a_drag_selects_text
           a_click_or_a_drag_outside_selects_nothing
           copy_needs_the_clipboard copy_is_written_whole_under_backpressure
+          emit_sends_the_bytes emit_is_written_whole_under_backpressure
           a_text_region_is_accepted
           the_alt_screen_is_left_and_taken_again
           a_wheel_names_the_region_under_it)
@@ -604,7 +605,7 @@ endforeach()
 # stay in a local run.
 set(FYTIM_TIMING_TESTS
     "^fytim\\.resize\\."
-    "^fytim\\.page\\.(copy_is_written_whole_under_backpressure|the_alt_screen_is_left_and_taken_again)$")
+    "^fytim\\.page\\.(copy_is_written_whole_under_backpressure|emit_is_written_whole_under_backpressure|the_alt_screen_is_left_and_taken_again)$")
 get_directory_property(_all_tests TESTS)
 foreach(_t IN LISTS _all_tests)
     foreach(_re IN LISTS FYTIM_TIMING_TESTS)
