@@ -398,6 +398,7 @@ void fytim_cfg_default(struct fytim_cfg *cfg)
     cfg->workband_rows = 0;   /* 0 selects the default */
     cfg->intr_signal   = false;
     cfg->screen        = FYTIM_SCREEN_INLINE;
+    cfg->scheme_reports = false;
 }
 
 static struct fytim_pane *pane_new(struct fytim *ft, const char *title)
@@ -459,6 +460,7 @@ struct fytim *fytim_create(const struct fytim_cfg *cfg)
     else
         tcfg.flags |= TIMUI_FLAG_INLINE;
     if(cfg->intr_signal) tcfg.flags |= TIMUI_FLAG_INTR_SIGNAL;
+    if(cfg->scheme_reports) tcfg.flags |= TIMUI_FLAG_SCHEME_EVENTS;
     /*
      * The grab is the host's call and it is not free: with it, selection and
      * copy stop being the terminal's. A host asks for it to give a work pane
@@ -7297,6 +7299,18 @@ enum fytim_result fytim_pump(struct fytim *ft)
     if(ft->held.len && !ft->held_lost) ft->pump_again = true;
     if(ft->held_lost)
         ev_push(ft, FYTIM_EVENT_KEYS_LOST, NULL, 0, 0, 0);
+    /* Scheme reports ride the frame events with focus reports; the other
+     * kinds are not read here and are dropped with the frame. */
+    {
+        TimuiEvent te;
+        while(timui_poll_event(ft->ui, &te)){
+            struct fytim_event *qe;
+            if(te.kind != TIMUI_EVENT_SCHEME) continue;
+            ev_push(ft, FYTIM_EVENT_SCHEME, NULL, 0, 0, 0);
+            qe = &ft->evq[(ft->ev_head + ft->ev_n - 1) % FYTIM_EVQ_CAP];
+            qe->light = te.as.scheme.light != 0;
+        }
+    }
     /* A glyph measured narrower than it was drawn moves every cell after
      * each of its places: draw the screen again, and tell the host. */
     if(timui_glyph_changed()){

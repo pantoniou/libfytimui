@@ -454,6 +454,7 @@ static void timui_signal_screen_exit_(Timui *ui){
     uint32_t flags;
     if(!ui || !ui->screen_active) return;
     flags = ui->screen.flags;
+    if(flags & TIMUI_FLAG_SCHEME_EVENTS)   TIMUI_SIG_EMIT(ui, "\x1b[?2031l");
     if(flags & TIMUI_FLAG_FOCUS_EVENTS)    TIMUI_SIG_EMIT(ui, "\x1b[?1004l");
     if(flags & TIMUI_FLAG_BRACKETED_PASTE) TIMUI_SIG_EMIT(ui, "\x1b[?2004l");
     if(flags & TIMUI_FLAG_MOUSE){          TIMUI_SIG_EMIT(ui, "\x1b[?1006l"); TIMUI_SIG_EMIT(ui, "\x1b[?1000l"); }
@@ -913,7 +914,7 @@ TIMUI_API TimuiResult timui_begin_result(Timui *ui, TimuiFrame **out_frame){
                                             ui->inline_locate_committed;
                     inline_anchor_clamp_(ui);
                 }
-            } else if(ev.kind == TIMUI_EVENT_FOCUS){
+            } else if(ev.kind == TIMUI_EVENT_FOCUS || ev.kind == TIMUI_EVENT_SCHEME){
                 if(focus_count < (int)(sizeof(focus_events) / sizeof(focus_events[0])))
                     focus_events[focus_count++] = ev;
             }

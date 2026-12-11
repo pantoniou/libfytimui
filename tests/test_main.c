@@ -91,6 +91,7 @@ int main(int argc, char **argv){
         { "test_mouse_motion_not_clicked", test_mouse_motion_not_clicked },
         { "test_mouse_clicked_reports_press_cell", test_mouse_clicked_reports_press_cell },
         { "test_focus_events", test_focus_events },
+        { "test_scheme_reports", test_scheme_reports },
         { "test_bracketed_paste", test_bracketed_paste },
         { "test_input_esc_resync_no_loss", test_input_esc_resync_no_loss },
         { "test_input_utf8_resync_no_loss", test_input_utf8_resync_no_loss },

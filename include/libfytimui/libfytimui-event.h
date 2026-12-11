@@ -94,7 +94,11 @@ enum fytim_event_type {
     /* A chord began or went on, or ended. The keys so far are in text/text_len
      * with the lifetime of FYTIM_EVENT_LINE text, and text is NULL when the
      * chord ended, whether it was done, broken or out of time. */
-    FYTIM_EVENT_CHORD
+    FYTIM_EVENT_CHORD,
+    /* The terminal changed its colour scheme (mode 2031, enabled by
+     * fytim_cfg.scheme_reports). fytim_event.light says which. The host
+     * asks the terminal for the new colours: the report carries none. */
+    FYTIM_EVENT_SCHEME
 };
 
 struct fytim_event {
@@ -126,6 +130,9 @@ struct fytim_event {
      * FYTIM_EVENT_SELECT: the cell the selection started on. */
     int row;
     int col;
+
+    /* FYTIM_EVENT_SCHEME: true when the new scheme is light. */
+    bool light;
 
     /* FYTIM_EVENT_SELECT: the cell the selection ended on. */
     int end_row;

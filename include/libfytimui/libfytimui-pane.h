@@ -52,6 +52,9 @@ struct fytim_cfg {
                                 and ^Z stay application keys. */
     enum fytim_screen screen; /* FYTIM_SCREEN_INLINE unless the host takes
                                  the alternate screen */
+    bool   scheme_reports;   /* ask the terminal for light/dark change reports
+                                (mode 2031): FYTIM_EVENT_SCHEME. A terminal
+                                without the mode ignores the request. */
 };
 
 /* Fill cfg with defaults (stdin/stdout). */

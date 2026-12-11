@@ -124,9 +124,11 @@ TIMUI_API void timui_screen_enter(TimuiTransport *t, TimuiScreenMode *m, uint32_
     }
     if(flags & TIMUI_FLAG_BRACKETED_PASTE) TIMUI_EMIT(t, "\x1b[?2004h");
     if(flags & TIMUI_FLAG_FOCUS_EVENTS)    TIMUI_EMIT(t, "\x1b[?1004h");
+    if(flags & TIMUI_FLAG_SCHEME_EVENTS)   TIMUI_EMIT(t, "\x1b[?2031h");
 }
 TIMUI_API void timui_screen_exit(TimuiTransport *t, TimuiScreenMode *m){
     uint32_t flags = m ? m->flags : 0;
+    if(flags & TIMUI_FLAG_SCHEME_EVENTS)   TIMUI_EMIT(t, "\x1b[?2031l");
     if(flags & TIMUI_FLAG_FOCUS_EVENTS)    TIMUI_EMIT(t, "\x1b[?1004l");
     if(flags & TIMUI_FLAG_BRACKETED_PASTE) TIMUI_EMIT(t, "\x1b[?2004l");
     if(flags & TIMUI_FLAG_MOUSE){

@@ -26,6 +26,12 @@ static void emit_paste(TimuiEventFn cb, void *ctx, const unsigned char *ptr, siz
     ev.as.paste.len = len;
     if(cb) cb(ctx, &ev);
 }
+static void emit_scheme(TimuiEventFn cb, void *ctx, int light){
+    TimuiEvent ev;
+    ev.kind = TIMUI_EVENT_SCHEME;
+    ev.as.scheme.light = light;
+    if(cb) cb(ctx, &ev);
+}
 static void emit_focus(TimuiEventFn cb, void *ctx, int focused){
     TimuiEvent ev;
     ev.kind = TIMUI_EVENT_FOCUS;
@@ -394,7 +400,12 @@ TIMUI_API size_t timui_input_feed(TimuiInputParser *p, const void *data, size_t 
             }
             if(c >= 0x40 && c <= 0x7e){
                 uint32_t mods = p->has_mod ? decode_kitty_mods(p->mod_param) : 0;
-                if((p->csi_private || p->csi_inter) && !p->csi_mouse){
+                if(p->csi_private && !p->csi_inter && !p->csi_mouse && c == 'n' &&
+                   p->nparams && p->param == 997 && p->has_mod &&
+                   (p->mod_param == 1 || p->mod_param == 2)){
+                    /* colour scheme report (mode 2031 or CSI ? 996 n): 1 dark, 2 light */
+                    emit_scheme(cb, ctx, p->mod_param == 2); count++;
+                }else if((p->csi_private || p->csi_inter) && !p->csi_mouse){
                     /* a terminal reply, such as DA1 or DECRPM: no key */
                 }else if(p->csi_mouse){
                     if((c == 'M' || c == 'm') &&

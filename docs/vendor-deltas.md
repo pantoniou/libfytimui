@@ -304,3 +304,4 @@ that records a session needs the bytes that the terminal got. No layer above
 the core sees them, because the core owns the descriptor.
 
 Covered by `fytim.resize.output_tap_sees_the_bytes`.
+| `TIMUI_EVENT_SCHEME` + `TIMUI_FLAG_SCHEME_EVENTS` (`timui.h`, `timui_input.c`, `timui_term.c`, `timui_core.c`) | Parses `CSI ? 997 ; 1\|2 n` (the reply to `?996 n` and the report of mode 2031) into an event, and enables `?2031` on screen enter, disables it on exit and in the signal-safe restore. The report rides the frame event list with focus reports. Tests `test_scheme_reports` and `fytim.scheme.*`. |

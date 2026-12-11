@@ -171,6 +171,27 @@ TIMUI_TEST(test_focus_events){
     TIMUI_CHECK(s.n == 1 && s.ev[0].kind == TIMUI_EVENT_FOCUS && !s.ev[0].as.focus.focused);
 }
 
+TIMUI_TEST(test_scheme_reports){
+    TimuiInputParser p;
+    Sink s;
+    s.n = 0;
+    timui_input_init(&p);
+    FEED(&p, "\x1b[?997;1n");
+    TIMUI_CHECK(s.n == 1 && s.ev[0].kind == TIMUI_EVENT_SCHEME && !s.ev[0].as.scheme.light);
+    s.n = 0;
+    FEED(&p, "\x1b[?997;2n");
+    TIMUI_CHECK(s.n == 1 && s.ev[0].kind == TIMUI_EVENT_SCHEME && s.ev[0].as.scheme.light);
+    /* split across feeds */
+    s.n = 0;
+    FEED(&p, "\x1b[?99");
+    FEED(&p, "7;2n");
+    TIMUI_CHECK(s.n == 1 && s.ev[0].kind == TIMUI_EVENT_SCHEME && s.ev[0].as.scheme.light);
+    /* negative: other private replies and unknown values are no scheme */
+    s.n = 0;
+    FEED(&p, "\x1b[?997;3n\x1b[?996;1n\x1b[?997n\x1b[997;1n\x1b[?998;1n");
+    TIMUI_CHECK(s.n == 0);
+}
+
 TIMUI_TEST(test_bracketed_paste){
     TimuiInputParser p;
     Sink s;

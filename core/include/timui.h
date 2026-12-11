@@ -184,7 +184,10 @@ typedef enum {
     TIMUI_FLAG_INLINE          = 1u << 11,
     /* Leave the INTR key as a signal; see TIMUI_TERMIOS_INTR_SIGNAL. The host
      * then never sees ^C as input and must handle SIGINT itself. */
-    TIMUI_FLAG_INTR_SIGNAL     = 1u << 12
+    TIMUI_FLAG_INTR_SIGNAL     = 1u << 12,
+    /* Colour-scheme change reports (?2031): the terminal sends CSI ? 997 ; 1|2 n
+     * when its light or dark scheme changes, delivered as TIMUI_EVENT_SCHEME. */
+    TIMUI_FLAG_SCHEME_EVENTS   = 1u << 13
 } TimuiFlags;
 
 typedef struct {
@@ -1076,7 +1079,8 @@ typedef enum {
     TIMUI_EVENT_NONE = 0, TIMUI_EVENT_KEY, TIMUI_EVENT_TEXT, TIMUI_EVENT_MOUSE,
     TIMUI_EVENT_PASTE, TIMUI_EVENT_RESIZE, TIMUI_EVENT_FOCUS, /* RESIZE reserved */
     TIMUI_EVENT_TIMER, TIMUI_EVENT_USER,
-    TIMUI_EVENT_CURSOR_REPORT   /* CSI row;col R, 1-based */
+    TIMUI_EVENT_CURSOR_REPORT,  /* CSI row;col R, 1-based */
+    TIMUI_EVENT_SCHEME          /* CSI ? 997 ; 1|2 n: dark or light scheme */
 } TimuiEventKind;
 
 typedef enum {
@@ -1107,6 +1111,7 @@ struct TimuiEvent {
                  int pressed; int released; int motion; } mouse;
         struct { int focused; } focus;
         struct { int row; int col; } cursor;
+        struct { int light; } scheme;
     } as;
 };
 
