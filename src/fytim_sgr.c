@@ -515,6 +515,13 @@ static uint32_t legible_gain(uint32_t c, unsigned g)
     return out;
 }
 
+bool fytim_sgr_is_placeholder(const char *s, size_t len)
+{
+    return len >= 4 && (unsigned char)s[0] == 0xF4 &&
+           (unsigned char)s[1] == 0x8E && (unsigned char)s[2] == 0xBB &&
+           (unsigned char)s[3] == 0xAE;
+}
+
 uint32_t fytim_sgr_legible_fg(uint32_t fg, uint32_t bg, uint32_t attrs)
 {
     uint32_t f, b, target, lo, hi, out;
@@ -654,7 +661,10 @@ char *fytim_sgr_legible_filter(struct fytim_sgr_legible *l, const char *buf,
         if(buf[j - 1] != 'm'){ i = j; continue; }
 
         fytim_sgr_feed(&l->p, buf + i, j - i, legible_sink, NULL);
-        want = fytim_sgr_legible_fg(l->p.style.fg, l->p.style.bg,
+        /* The colour of a placeholder run is the id of its image. */
+        want = fytim_sgr_is_placeholder(buf + j, len - j)
+             ? l->p.style.fg
+             : fytim_sgr_legible_fg(l->p.style.fg, l->p.style.bg,
                                     l->p.style.attrs);
         if(want != l->p.style.fg || l->corrected){
             n = legible_fg_seq(want, seq, sizeof seq);

@@ -98,6 +98,13 @@ void fytim_sgr_legible_set_min(double ratio);
 double fytim_sgr_legible_min(void);
 
 /*
+ * A placeholder cell of the kitty graphics protocol (U+10EEEE) takes its
+ * image from its foreground colour, so the legibility correction must not
+ * change that colour. True when the UTF-8 text at @s, of @len bytes, starts
+ * with one.
+ */
+bool fytim_sgr_is_placeholder(const char *s, size_t len);
+/*
  * The foreground @fg as it is drawn over @bg: @fg itself when it reads on @bg,
  * else @fg moved toward white or black, whichever reaches the ratio, until it
  * does. A colour is only judged when its value is known: 0xRRGGBB, or an

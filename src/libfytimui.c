@@ -1856,7 +1856,9 @@ static int surface_row_text(const struct fytim_surface *sf, int row,
     memset(&prev, 0, sizeof prev);
     for(col = 0; col <= last; col++){
         cell = &sf->grid[(size_t)row * (size_t)sf->cols + (size_t)col];
-        st.fg = fytim_sgr_legible_fg(cell->fg, cell->bg, cell->attrs);
+        /* The colour of a placeholder cell is the id of its image. */
+        st.fg = cell->chars[0] == 0x10EEEE ? cell->fg
+              : fytim_sgr_legible_fg(cell->fg, cell->bg, cell->attrs);
         st.bg = cell->bg;
         st.attrs = cell->attrs;
         st.link = NULL;
@@ -4429,7 +4431,9 @@ static bool draw_run_(void *user, const char *text, size_t len,
     TimuiStyle st;
     TimuiStr s;
     size_t i, start = 0;
+    /* The colour of a run of placeholders is the id of its image. */
     st.fg = style->fg == FYTIM_COLOR_DEFAULT ? ctx->base.fg
+          : fytim_sgr_is_placeholder(text, len) ? sgr_color_(style->fg)
                                              : sgr_color_(fytim_sgr_legible_fg(
                                                    style->fg, style->bg,
                                                    style->attrs));
@@ -4667,7 +4671,9 @@ static void draw_surface(TimuiFrame *f, TimuiCellBuffer *buf,
             bool cursor;
 
             cell = &sf->grid[(size_t)row * (size_t)sf->cols + (size_t)col];
-            st = timui_style_make(sgr_color_(fytim_sgr_legible_fg(
+            st = timui_style_make(cell->chars[0] == 0x10EEEE
+                                  ? sgr_color_(cell->fg)
+                                  : sgr_color_(fytim_sgr_legible_fg(
                                       cell->fg, cell->bg, cell->attrs)),
                                   sgr_color_(cell->bg),
                                   timui_attrs_from_fytim_(cell->attrs));
