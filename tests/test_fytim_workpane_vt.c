@@ -1484,7 +1484,47 @@ static void test_a_head_bg_takes_a_named_ground(void)
 }
 
 struct case_ent { const char *name; void (*fn)(void); };
+/*
+ * A placeholder cell of the kitty graphics protocol (U+10EEEE) takes its image
+ * from its foreground colour. A cell of that colour over a ground that it
+ * does not read on is moved like any text, but a placeholder must keep it, or
+ * the terminal draws no image.
+ */
+#define PH_FG 0x5c4a4au
+#define PH_BG 0x4a1c1cu
+
+static void test_a_placeholder_keeps_its_colour(void)
+{
+    struct fytim_cell cells[COLS];
+    struct fytim_workpane *wp;
+    struct fytim_surface *a;
+    struct vth h;
+    int i, row, col = -1;
+
+    if(!vth_open(&h)){ CHECK(0); return; }
+    wp = fytim_workpane_create(h.ft);
+    a = fytim_surface_open_in(wp, 1, 4);
+    memset(cells, 0, sizeof cells);
+    for(i = 0; i < 4; i++){
+        cells[i].chars[0] = i < 2 ? 0x10EEEEu : 'T';
+        cells[i].fg = PH_FG;
+        cells[i].bg = PH_BG;
+        cells[i].width = 1;
+    }
+    fytim_surface_put_row(a, 0, cells, 4);
+    vth_pump(&h);
+    row = find_char(&h, 0x10EEEEu, &col);
+    CHECK(row >= 0);
+    if(row >= 0){
+        CHECK(rgb_equal(&h, cell_at(&h, row, col).fg, PH_FG));
+        CHECK(!rgb_equal(&h, cell_at(&h, row, col + 2).fg, PH_FG));
+    }
+    vth_close(&h);
+}
+
 static const struct case_ent cases[] = {
+    { "a_placeholder_keeps_its_colour",
+      test_a_placeholder_keeps_its_colour },
     { "two_tiles_stand_side_by_side", test_two_tiles_stand_side_by_side },
     { "the_tiles_share_every_row",    test_the_tiles_share_every_row },
     { "a_wide_screen_is_clipped_to_its_tile",

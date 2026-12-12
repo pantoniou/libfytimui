@@ -533,6 +533,33 @@ static void test_legible_filter(void)
     }
 }
 
+/* A placeholder of the kitty graphics protocol takes its image from its
+ * foreground colour: the filter leaves that colour as it is, on a ground it
+ * would otherwise move it, and corrects the text that follows as before. */
+static void test_legible_placeholder(void)
+{
+    static const char ph[] = "\xf4\x8e\xbb\xae";
+    char bad[128];
+    struct fytim_sgr_legible l;
+    size_t n = 0;
+    char *out;
+
+    CHECK(fytim_sgr_is_placeholder(ph, 4));
+    CHECK(!fytim_sgr_is_placeholder(ph, 3));
+    CHECK(!fytim_sgr_is_placeholder("a\xf4\x8e\xbb\xae", 5));
+    CHECK(!fytim_sgr_is_placeholder("\xf4\x8e\xbb\xaf", 4));
+
+    /* The colour 5c4a4a on 4a1c1c is corrected for text, not for a cell. */
+    snprintf(bad, sizeof bad, "\x1b[48;2;74;28;28m\x1b[38;2;92;74;74m%s", ph);
+    fytim_sgr_legible_init(&l);
+    CHECK(fytim_sgr_legible_filter(&l, bad, strlen(bad), &n) == NULL);
+    snprintf(bad, sizeof bad, "\x1b[48;2;74;28;28m\x1b[38;2;92;74;74mtext");
+    fytim_sgr_legible_init(&l);
+    out = fytim_sgr_legible_filter(&l, bad, strlen(bad), &n);
+    CHECK(out != NULL);
+    free(out);
+}
+
 int main(int argc, char **argv)
 {
     struct { const char *name; void (*fn)(void); } tests[] = {
@@ -560,6 +587,7 @@ int main(int argc, char **argv)
         { "legible_fg", test_legible_fg },
         { "legible_setting", test_legible_setting },
         { "legible_filter", test_legible_filter },
+        { "legible_placeholder", test_legible_placeholder },
     };
     size_t i, n = sizeof(tests) / sizeof(tests[0]);
 
