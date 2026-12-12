@@ -67,6 +67,14 @@ static void drain_stop(struct pty_h *h)
     h->stop = 1;
     pthread_join(h->drainer, NULL);
     h->drainer_live = 0;
+    /* The thread can leave on the stop flag before it reads what was written
+     * last, such as the restore at destroy: take the rest here. */
+    for(;;){
+        ssize_t n = read(h->master, h->log + h->log_len,
+                         sizeof h->log - 1 - h->log_len);
+        if(n <= 0) break;
+        h->log_len += (size_t)n;
+    }
     h->log[h->log_len] = 0;
 }
 
