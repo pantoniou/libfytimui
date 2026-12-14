@@ -219,13 +219,13 @@ static void test_many_chunks(void)
         snprintf(line, sizeof line,
                  "\x1b]5522;type=read:status=DATA:mime=" PNG_B64 ";%s\x1b\\",
                  chunk);
-        /* the input of a terminal holds a page: send it in pieces */
-        for(off = 0; off < strlen(line); off += 1000){
-            size_t part = strlen(line) - off < 1000 ? strlen(line) - off : 1000;
+        /* The input queue of a tty is small (1 KiB on macOS) and a frame
+         * reads 256 bytes: send 200 at a time, and pump between. */
+        for(off = 0; off < strlen(line); off += 200){
+            size_t part = strlen(line) - off < 200 ? strlen(line) - off : 200;
 
             CHECK(write(h.master, line + off, part) == (ssize_t)part);
-            /* a frame reads 256 bytes */
-            for(k = 0; k < 4; k++)
+            for(k = 0; k < 2; k++)
                 CHECK(fytim_pump(h.ft) == FYTIM_OK);
         }
     }
