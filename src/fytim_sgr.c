@@ -303,13 +303,19 @@ void fytim_sgr_feed(struct fytim_sgr_parser *p, const char *buf, size_t len,
     if(!buf || len == 0) return;
 
     while(len > 0){
-        /* Process at most 256 new bytes at a time so `joined` stays bounded. */
-        chunk = (len > 256) ? 256 : len;
+        /*
+         * Only a carried partial escape needs the bounded copy: the new bytes
+         * are joined to it, at most 256 at a time. Without one the input is
+         * read where it is, whole, so a run of text is never cut at a byte
+         * count. A cut between a character and its marks hands the marks to
+         * the consumer as a cell of their own, and the cells of a kitty
+         * graphics placeholder row, which are all marks, come apart.
+         */
+        chunk = (p->pending_len > 0 && len > 256) ? 256 : len;
         /* Never end a chunk inside a UTF-8 sequence: the split run would
          * hand torn bytes to the consumer, which draws them as garbage
-         * cells (a 240-byte rule row of U+2500 straddles the boundary
-         * constantly). Back off to the straddling lead byte -- it opens
-         * the next chunk instead. */
+         * cells. Back off to the straddling lead byte -- it opens the next
+         * chunk instead. */
         if(chunk < len){
             size_t back = chunk;
             while(back > 0 && ((unsigned char)buf[back] & 0xC0) == 0x80)

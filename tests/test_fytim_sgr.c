@@ -443,6 +443,37 @@ static void test_runs_never_split_utf8(void)
     CHECK(bad == 0);
 }
 
+static bool count_run(void *user, const char *text, size_t len,
+                      const struct fytim_sgr_style *style)
+{
+    (void)text; (void)len; (void)style;
+    ++*(int *)user;
+    return true;
+}
+
+/*
+ * The cells of a kitty graphics placeholder row are a base and two marks,
+ * and the next mark is not told apart from the next cell by its bytes: a run
+ * cut between them draws the mark as a cell of its own. A row of one style is
+ * one run, however long.
+ */
+static void test_text_run_is_not_cut(void)
+{
+    struct fytim_sgr_parser p;
+    char buf[1024];
+    size_t o = 0;
+    int i, runs = 0;
+
+    o += (size_t)snprintf(buf + o, sizeof buf - o, "\x1b[38;2;1;2;3m");
+    for(i = 0; i < 40; i++){
+        memcpy(buf + o, "\xf4\x8e\xbb\xae\xcc\x85\xcc\x8d", 8);
+        o += 8;
+    }
+    fytim_sgr_init(&p);
+    fytim_sgr_feed(&p, buf, o, count_run, &runs);
+    CHECK(runs == 1);
+}
+
 static void test_null_and_empty_safe(void)
 {
     struct capture c = {0};
@@ -582,6 +613,7 @@ int main(int argc, char **argv)
         { "overlong_escape_safe", test_overlong_escape_safe },
         { "null_and_empty_safe", test_null_and_empty_safe },
         { "runs_never_split_utf8", test_runs_never_split_utf8 },
+        { "text_run_is_not_cut", test_text_run_is_not_cut },
         { "style_emit_roundtrip", test_style_emit_roundtrip },
         { "style_emit_default_and_tiny", test_style_emit_default_and_tiny },
         { "legible_fg", test_legible_fg },
