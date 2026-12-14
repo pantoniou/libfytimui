@@ -19,7 +19,9 @@ static int timui_grapheme_extend_(uint32_t cp){
         timui_cp_between_(cp, 0xFE20, 0xFE2F) ||
         timui_cp_between_(cp, 0xFE00, 0xFE0F) ||      /* variation selectors */
         timui_cp_between_(cp, 0xE0100, 0xE01EF) ||
-        timui_cp_between_(cp, 0x1F3FB, 0x1F3FF);      /* emoji skin tones */
+        timui_cp_between_(cp, 0x1F3FB, 0x1F3FF) ||    /* emoji skin tones */
+        codepoint_in_ranges_(cp, timui_mark_ranges,   /* every Mn and Me */
+            sizeof timui_mark_ranges / sizeof timui_mark_ranges[0]);
 }
 
 static int timui_grapheme_ri_(uint32_t cp){

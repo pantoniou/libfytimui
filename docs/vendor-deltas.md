@@ -307,3 +307,17 @@ the core sees them, because the core owns the descriptor.
 
 Covered by `fytim.resize.output_tap_sees_the_bytes`.
 | `TIMUI_EVENT_SCHEME` + `TIMUI_FLAG_SCHEME_EVENTS` (`timui.h`, `timui_input.c`, `timui_term.c`, `timui_core.c`) | Parses `CSI ? 997 ; 1\|2 n` (the reply to `?996 n` and the report of mode 2031) into an event, and enables `?2031` on screen enter, disables it on exit and in the signal-safe restore. The report rides the frame event list with focus reports. Tests `test_scheme_reports` and `fytim.scheme.*`. |
+
+## Every Mn and Me mark has no width and stays with its base
+
+**Files:** `core/src/timui_render.c`, `core/src/timui_grapheme.c`,
+`core/src/timui_wcwidth_mark.h`
+
+`timui_utf8_width()` and the cluster rule knew only the Combining Diacritical
+Marks block and a few others. A mark outside them, such as U+0483 or U+05AF,
+took a column of its own and began a cluster. The column diacritics of a kitty
+graphics placeholder come from the whole Mn/Me range, so from column 30 of an
+image on, each cell was split in two and the row grew. The table of Mn and Me
+ranges is generated from Unicode 15.0.
+
+Covered by `test_other_marks_combine`.

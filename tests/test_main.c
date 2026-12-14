@@ -148,6 +148,8 @@ int main(int argc, char **argv){
         { "test_utf8_decode_above_max", test_utf8_decode_above_max },
         { "test_grapheme_next_prev", test_grapheme_next_prev },
         { "test_grapheme_width", test_grapheme_width },
+        { "test_other_marks_combine", test_other_marks_combine },
+        { "test_other_marks_combine", test_other_marks_combine },
         { "test_utf8_decode_impossible_leads", test_utf8_decode_impossible_leads },
         { "test_draw_text", test_draw_text },
         { "test_draw_text_emoji_selector_widens", test_draw_text_emoji_selector_widens },

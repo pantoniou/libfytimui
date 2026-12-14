@@ -90,6 +90,11 @@ static const TimuiCodepointRange timui_wide_ranges[] = {
 #include "timui_wcwidth_wide.h"
 };
 
+/* Nonspacing and enclosing marks: no column of their own. */
+static const TimuiCodepointRange timui_mark_ranges[] = {
+#include "timui_wcwidth_mark.h"
+};
+
 /* The codepoints that U+FE0F asks to draw in emoji presentation. CMake makes
  * the table from core/data/emoji-variation-sequences.txt when the project is
  * configured. */
@@ -147,6 +152,8 @@ TIMUI_API int timui_utf8_width(uint32_t cp){
     if(cp == 0x200D || (cp >= 0xFE00 && cp <= 0xFE0F) ||
        (cp >= 0xE0100 && cp <= 0xE01EF) ||
        (cp >= 0x1F3FB && cp <= 0x1F3FF)) return 0;              /* joiner / variation / emoji modifier */
+    if(codepoint_in_ranges_(cp, timui_mark_ranges,
+       sizeof timui_mark_ranges / sizeof timui_mark_ranges[0])) return 0;
     if(codepoint_in_ranges_(cp, timui_wide_ranges,
        sizeof timui_wide_ranges / sizeof timui_wide_ranges[0])) return 2;
     return 1;

@@ -158,6 +158,7 @@ void test_utf8_width(void);
 void test_utf8_decode_above_max(void);
 void test_grapheme_next_prev(void);
 void test_grapheme_width(void);
+void test_other_marks_combine(void);
 void test_utf8_decode_impossible_leads(void);
 void test_draw_text(void);
 void test_draw_text_emoji_selector_widens(void);

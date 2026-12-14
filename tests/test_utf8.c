@@ -62,6 +62,46 @@ TIMUI_TEST(test_grapheme_next_prev){
     TIMUI_CHECK(timui_grapheme_next(bad, sizeof bad - 1, 0) == 1);
 }
 
+static size_t utf8_put(char *o, uint32_t c){
+    if(c < 0x800){
+        o[0] = (char)(0xC0 | (c >> 6));
+        o[1] = (char)(0x80 | (c & 0x3F));
+        return 2;
+    }
+    if(c < 0x10000){
+        o[0] = (char)(0xE0 | (c >> 12));
+        o[1] = (char)(0x80 | ((c >> 6) & 0x3F));
+        o[2] = (char)(0x80 | (c & 0x3F));
+        return 3;
+    }
+    o[0] = (char)(0xF0 | (c >> 18));
+    o[1] = (char)(0x80 | ((c >> 12) & 0x3F));
+    o[2] = (char)(0x80 | ((c >> 6) & 0x3F));
+    o[3] = (char)(0x80 | (c & 0x3F));
+    return 4;
+}
+
+/* The marks a kitty placeholder cell takes for its column are not all in the
+ * Combining Diacritical Marks block: U+0483 is an enclosing mark, U+05AF a
+ * Hebrew accent. Each takes no column and stays with its base. */
+TIMUI_TEST(test_other_marks_combine){
+    static const uint32_t marks[] = { 0x0483, 0x0487, 0x0592, 0x05AF, 0x0610,
+                                      0x06D6, 0x2DE0, 0xA66F, 0xA8E0, 0x1D185 };
+    size_t i;
+
+    for(i = 0; i < sizeof marks / sizeof marks[0]; i++){
+        char s[16];
+        size_t n = 0;
+
+        n += utf8_put(s + n, 0x10EEEE);
+        n += utf8_put(s + n, 0x0305);
+        n += utf8_put(s + n, marks[i]);
+        TIMUI_CHECK(timui_utf8_width(marks[i]) == 0);
+        TIMUI_CHECK(timui_grapheme_next(s, n, 0) == n);
+        TIMUI_CHECK(timui_grapheme_width(s, n) == 1);
+    }
+}
+
 TIMUI_TEST(test_grapheme_width){
     static const char combining[] = "e\xCC\x81";                         /* e + U+0301 */
     static const char wave_skin[] = "\xF0\x9F\x91\x8B\xF0\x9F\x8F\xBD";   /* 👋🏽 */
