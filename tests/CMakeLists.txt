@@ -485,7 +485,7 @@ endif()
 foreach(t no_filter_leaves_the_paste filter_replaces filter_keeps_the_paste
           paste_arrives_whole empty_paste_is_seen empty_answer_drops
           replacement_goes_at_the_cursor long_paste_is_not_filtered
-          filter_can_be_removed insert_at_the_cursor insert_that_does_not_fit)
+          filter_can_be_removed mode_is_enabled_and_restored insert_at_the_cursor insert_that_does_not_fit)
     add_test(NAME fytim.paste.${t} COMMAND test_fytim_paste ${t})
 endforeach()
 

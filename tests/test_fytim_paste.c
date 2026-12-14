@@ -322,7 +322,24 @@ static void test_insert_that_does_not_fit(void)
     h_close(&h);
 }
 
+/* A terminal pastes as plain keys unless mode 2004 is on. */
+static void test_mode_is_enabled_and_restored(void)
+{
+    struct pty_h h;
+
+    if(!h_open(&h, "paste_mode", false)) return;
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    fytim_destroy(h.ft);
+    h.ft = NULL;
+    drain_stop(&h);
+    CHECK(strstr(h.log, "\x1b[?2004h") != NULL);
+    CHECK(strstr(h.log, "\x1b[?2004l") != NULL);
+    close(h.master);
+    close(h.slave);
+}
+
 static const struct { const char *name; void (*fn)(void); } cases[] = {
+    { "mode_is_enabled_and_restored", test_mode_is_enabled_and_restored },
     { "insert_at_the_cursor", test_insert_at_the_cursor },
     { "insert_that_does_not_fit", test_insert_that_does_not_fit },
     { "no_filter_leaves_the_paste", test_no_filter_leaves_the_paste },

@@ -458,7 +458,8 @@ struct fytim *fytim_create(const struct fytim_cfg *cfg)
      * private mode, supporting ones render each update atomically -- the
      * last line of defense against streaming flicker. */
     tcfg.flags |= TIMUI_FLAG_EXTERNAL_POLL | TIMUI_FLAG_HIDE_CURSOR |
-                  TIMUI_FLAG_KITTY_KEYBOARD | TIMUI_FLAG_SYNC_OUTPUT;
+                  TIMUI_FLAG_KITTY_KEYBOARD | TIMUI_FLAG_SYNC_OUTPUT |
+                  TIMUI_FLAG_BRACKETED_PASTE;
     /* The alternate screen is the whole terminal, and the text on it is
      * selected with the mouse (decision 0008). */
     if(cfg->screen == FYTIM_SCREEN_ALT)
