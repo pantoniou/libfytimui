@@ -2735,6 +2735,23 @@ enum fytim_result fytim_set_input(struct fytim *ft, const char *text)
     return FYTIM_OK;
 }
 
+enum fytim_result fytim_input_insert(struct fytim *ft, const char *text)
+{
+    size_t n, len, at;
+
+    if(!ft || !text || !*text) return FYTIM_ERR_INVALID;
+    n = strlen(text);
+    len = strlen(ft->input);
+    at = ft->pst.cursor <= len ? ft->pst.cursor : len;
+    if(n >= sizeof ft->input - len) return FYTIM_ERR_NOMEM;
+    memmove(ft->input + at + n, ft->input + at, len - at + 1);
+    memcpy(ft->input + at, text, n);
+    ft->pst.cursor = at + n;
+    complete_leave(ft);
+    complete_seen(ft);
+    return FYTIM_OK;
+}
+
 const char *fytim_input(const struct fytim *ft)
 {
     return ft ? ft->input : "";

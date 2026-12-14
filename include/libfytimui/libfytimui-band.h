@@ -268,6 +268,14 @@ enum fytim_result fytim_set_chrome_style(struct fytim *ft,
 enum fytim_result fytim_set_input(struct fytim *ft, const char *text) FYTIM_EXPORT;
 /* The current edit buffer; valid until the next fytim_pump. */
 const char *fytim_input(const struct fytim *ft) FYTIM_EXPORT;
+/*
+ * Put @text into the input line at the cursor, after which the cursor follows
+ * it, as a paste does. The host uses it for what arrives later, such as the
+ * placeholder of an image that a terminal answered for. FYTIM_ERR_INVALID for
+ * no text, FYTIM_ERR_NOMEM when the line has no room for all of it, and the
+ * line is then as it was.
+ */
+enum fytim_result fytim_input_insert(struct fytim *ft, const char *text) FYTIM_EXPORT;
 
 /*
  * Keys are bound in modes. A mode is a named table of keys and actions, and

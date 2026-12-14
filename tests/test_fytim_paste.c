@@ -291,7 +291,40 @@ static void test_filter_can_be_removed(void)
     h_close(&h);
 }
 
+static void test_insert_at_the_cursor(void)
+{
+    struct pty_h h;
+
+    if(!h_open(&h, "paste_insert", false)) return;
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    feed_pieces(&h, "ab cd", 5, 5);
+    CHECK(fytim_input_insert(h.ft, "[image 1] ") == FYTIM_OK);
+    CHECK(!strcmp(fytim_input(h.ft), "ab cd[image 1] "));
+    /* the cursor is after it: the next key follows the text */
+    feed_pieces(&h, "X", 1, 1);
+    CHECK(!strcmp(fytim_input(h.ft), "ab cd[image 1] X"));
+    CHECK(fytim_input_insert(h.ft, "") == FYTIM_ERR_INVALID);
+    CHECK(fytim_input_insert(h.ft, NULL) == FYTIM_ERR_INVALID);
+    h_close(&h);
+}
+
+static void test_insert_that_does_not_fit(void)
+{
+    struct pty_h h;
+    static char big[1 << 16];
+
+    if(!h_open(&h, "paste_insert_big", false)) return;
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    feed_pieces(&h, "keep", 4, 4);
+    memset(big, 'z', sizeof big - 1);
+    CHECK(fytim_input_insert(h.ft, big) == FYTIM_ERR_NOMEM);
+    CHECK(!strcmp(fytim_input(h.ft), "keep"));
+    h_close(&h);
+}
+
 static const struct { const char *name; void (*fn)(void); } cases[] = {
+    { "insert_at_the_cursor", test_insert_at_the_cursor },
+    { "insert_that_does_not_fit", test_insert_that_does_not_fit },
     { "no_filter_leaves_the_paste", test_no_filter_leaves_the_paste },
     { "filter_replaces", test_filter_replaces },
     { "filter_keeps_the_paste", test_filter_keeps_the_paste },
