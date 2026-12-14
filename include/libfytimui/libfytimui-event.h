@@ -168,6 +168,22 @@ enum fytim_result fytim_copy(struct fytim *ft, const char *text,
                              size_t len) FYTIM_EXPORT;
 
 /*
+ * The text of a bracketed paste, seen by the host before it enters the input
+ * line. @text is the whole paste, @len bytes (not NUL terminated, and empty
+ * for a paste of nothing, which a terminal sends when its clipboard holds no
+ * text). Return a malloc'd string that replaces it, such as a placeholder for
+ * an image that the host attached (an empty string drops the paste), or NULL
+ * to leave it as it is. The library frees the string. The filter runs inside
+ * fytim_pump(): it must not call into the library. A paste of more than 8 KiB,
+ * or one that does not end within 500 ms, is not given to the filter.
+ */
+typedef char *(*fytim_paste_fn)(void *user, const char *text, size_t len);
+
+/* Set the paste filter, or remove it with NULL. */
+void fytim_set_paste_filter(struct fytim *ft, fytim_paste_fn fn,
+                            void *user) FYTIM_EXPORT;
+
+/*
  * Ask the terminal for the clipboard as @mime (such as "image/png"), at most
  * @max_bytes of it, with the kitty clipboard protocol (OSC 5522). The answer
  * comes later as FYTIM_EVENT_CLIPBOARD: the terminal may ask the user first,

@@ -464,6 +464,31 @@ foreach(t request_is_written off_by_default answer_is_one_event many_chunks
     add_test(NAME fytim.clipboard.${t} COMMAND test_fytim_clipboard ${t})
 endforeach()
 
+# The paste filter: needs a real pty.
+add_executable(test_fytim_paste test_fytim_paste.c
+               ${CMAKE_SOURCE_DIR}/src/libfytimui.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
+               $<TARGET_OBJECTS:fytimui-core>)
+target_include_directories(test_fytim_paste PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/core/include
+    ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_fytim_paste PRIVATE Threads::Threads)
+if(ASAN_C_FLAGS)
+    target_compile_options(test_fytim_paste PRIVATE ${ASAN_C_FLAGS})
+    target_link_options(test_fytim_paste PRIVATE ${ASAN_C_FLAGS})
+endif()
+
+foreach(t no_filter_leaves_the_paste filter_replaces filter_keeps_the_paste
+          paste_arrives_whole empty_paste_is_seen empty_answer_drops
+          replacement_goes_at_the_cursor long_paste_is_not_filtered
+          filter_can_be_removed)
+    add_test(NAME fytim.paste.${t} COMMAND test_fytim_paste ${t})
+endforeach()
+
 # What a published cell looks like on a REAL terminal: only with libvterm.
 if(VTERM_FOUND)
     add_executable(test_fytim_surface_vt test_fytim_surface_vt.c

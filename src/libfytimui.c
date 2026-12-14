@@ -361,6 +361,8 @@ struct fytim {
      * clipboard of the terminal (decision 0008). */
     enum fytim_screen screen;
     bool   clipboard;
+    fytim_paste_fn paste_fn;       /* the host's filter of a paste, or NULL */
+    void  *paste_user;
     bool   clipboard_read;
     struct fytim_clip clip;        /* the read of the clipboard in flight */
     /* A selection over a text region of the page, in cells of the region:
@@ -6606,6 +6608,21 @@ enum fytim_result fytim_copy(struct fytim *ft, const char *text, size_t len)
     str.len = len;
     timui_clipboard_set(&t, str);
     return FYTIM_OK;
+}
+
+static char *paste_cb_(void *user, const char *ptr, size_t len)
+{
+    struct fytim *ft = user;
+
+    return ft->paste_fn ? ft->paste_fn(ft->paste_user, ptr, len) : NULL;
+}
+
+void fytim_set_paste_filter(struct fytim *ft, fytim_paste_fn fn, void *user)
+{
+    if(!ft || !ft->ui) return;
+    ft->paste_fn = fn;
+    ft->paste_user = user;
+    timui_set_paste_filter(ft->ui, fn ? paste_cb_ : NULL, ft);
 }
 
 /* A string of the answer to a read of the clipboard: the end of it is an

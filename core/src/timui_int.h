@@ -106,9 +106,10 @@ struct Timui {
     TimuiInteract     ia;
     TimuiTheme        theme;
     const TimuiStylesheet *stylesheet;   /* borrowed; caller owns parse/free */
-    char              text_in[256];
+    char              text_in[TIMUI_PASTE_HOLD_MAX + 256]; /* a held paste is
+                                                              delivered whole */
     int               text_in_len;
-    char              paste_buf[256];   /* bracketed-paste accumulator (ev ptr is transient; a paste
+    char              paste_buf[TIMUI_PASTE_HOLD_MAX];   /* bracketed-paste accumulator (ev ptr is transient; a paste
                                          * can also span several reads -> several events per frame) */
     int               paste_len;
     char              paste_utf8_tail[4];
@@ -121,7 +122,7 @@ struct Timui {
     int               enter_at[32];
     uint32_t          enter_mods[32];
     int               enter_count;
-    char              pending_in[256];
+    char              pending_in[TIMUI_PASTE_HOLD_MAX + 256];
     int               pending_in_len;
     /* Bytes a host gave back because the key before them changed where they
      * belong. They are decoded ahead of the terminal by the next frame. */
@@ -138,6 +139,8 @@ struct Timui {
     uint32_t          key_cp;       /* codepoint of the last key event (0 = none) */
     TimuiKeyFilter    key_filter;   /* the host's filter of keys, or NULL */
     void             *key_filter_user;
+    TimuiPasteFn      paste_fn;     /* the host's filter of a paste, or NULL */
+    void             *paste_user;
     TimuiOscFn        osc_fn;       /* the host's taker of OSC 5522, or NULL */
     void             *osc_user;
     int               mouse_wheel;  /* accumulated wheel delta this frame (+up/-down) */

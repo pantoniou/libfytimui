@@ -1107,7 +1107,8 @@ struct TimuiEvent {
     union {
         struct { TimuiKey key; uint32_t codepoint; uint32_t mods; TimuiKeyAction action; } key;
         struct { const char *ptr; size_t len; uint32_t codepoint; } text;
-        struct { const char *ptr; size_t len; } paste;
+        struct { const char *ptr; size_t len; int whole; } paste; /* whole: the
+            whole paste, held by the parser for the paste filter */
         struct { int x; int y; int button; int wheel_y; uint32_t mods;
                  int pressed; int released; int motion; } mouse;
         struct { int focused; } focus;
@@ -1123,6 +1124,12 @@ struct TimuiEvent {
 /* The longest string (OSC, DCS or APC) the parser takes in. A longer one is
  * dropped; an OSC 5522 chunk is passed on whole when it is within this. */
 #define TIMUI_INPUT_STRING_MAX 16384
+
+/* The most of a bracketed paste that the parser holds to give it whole to the
+ * paste filter. A longer paste, or one that does not end within
+ * TIMUI_PASTE_HOLD_MS, goes on as chunks and is not filtered. */
+#define TIMUI_PASTE_HOLD_MAX 8192
+#define TIMUI_PASTE_HOLD_MS  500
 
 typedef struct {
     int         state;     /* 0 ground, 1 esc, 2 csi, 3 ss3, 4 utf8,
@@ -1150,6 +1157,11 @@ typedef struct {
     int         csi_inter;     /* CSI intermediate byte seen: a reply */
     unsigned char str_intro;   /* ']' 'P' '_' after ESC, state 5 */
     size_t      str_len;       /* bytes of the string, state 6 */
+    int         hold;          /* hold a paste to give it whole */
+    int         hold_off;      /* this paste is not held (too long, or late) */
+    size_t      hold_len;
+    uint64_t    hold_since_ms;
+    char        hold_buf[TIMUI_PASTE_HOLD_MAX];
     char        str_buf[TIMUI_INPUT_STRING_MAX]; /* an OSC string, kept to
                                   its end: only OSC 5522 is passed on */
 } TimuiInputParser;
@@ -1287,6 +1299,12 @@ TIMUI_API void timui_set_key_filter(Timui *ui, TimuiKeyFilter fn, void *user);
  * "5522;") as it is read. @ptr is valid during the call only. */
 typedef void (*TimuiOscFn)(void *user, const char *ptr, size_t len);
 TIMUI_API void timui_set_osc_handler(Timui *ui, TimuiOscFn fn, void *user);
+
+/* The host sees each bracketed paste whole, up to TIMUI_PASTE_HOLD_MAX bytes,
+ * before it enters the input, an empty one too. It returns a malloc'd text
+ * that replaces the paste (an empty text drops it), or NULL to leave it. */
+typedef char *(*TimuiPasteFn)(void *user, const char *ptr, size_t len);
+TIMUI_API void timui_set_paste_filter(Timui *ui, TimuiPasteFn fn, void *user);
 
 /* Local delta. Called with each run of bytes just before it is written to the
  * terminal, in the order they are written. The bytes are only valid for the

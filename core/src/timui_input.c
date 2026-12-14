@@ -24,7 +24,36 @@ static void emit_paste(TimuiEventFn cb, void *ctx, const unsigned char *ptr, siz
     ev.kind = TIMUI_EVENT_PASTE;
     ev.as.paste.ptr = (const char *)ptr;
     ev.as.paste.len = len;
+    ev.as.paste.whole = 0;
     if(cb) cb(ctx, &ev);
+}
+/* Paste content: held for the paste filter, else given on as a chunk. */
+static void paste_content_(TimuiInputParser *p, TimuiEventFn cb, void *ctx, const unsigned char *ptr, size_t len)
+{
+    if(p->hold && !p->hold_off){
+        if(len <= TIMUI_PASTE_HOLD_MAX - p->hold_len){
+            memcpy(p->hold_buf + p->hold_len, ptr, len);
+            p->hold_len += len;
+            return;
+        }
+        /* Too long to hold: what is held goes on, and so does the rest. */
+        p->hold_off = 1;
+        if(p->hold_len) emit_paste(cb, ctx, (const unsigned char *)p->hold_buf, p->hold_len);
+        p->hold_len = 0;
+    }
+    emit_paste(cb, ctx, ptr, len);
+}
+/* The paste ended: a held one goes on whole. */
+static size_t paste_end_(TimuiInputParser *p, TimuiEventFn cb, void *ctx){
+    TimuiEvent ev;
+    if(!p->hold || p->hold_off){ p->hold_off = 0; return 0; }
+    ev.kind = TIMUI_EVENT_PASTE;
+    ev.as.paste.ptr = p->hold_buf;
+    ev.as.paste.len = p->hold_len;
+    ev.as.paste.whole = 1;
+    p->hold_len = 0;
+    if(cb) cb(ctx, &ev);
+    return 1;
 }
 static void emit_scheme(TimuiEventFn cb, void *ctx, int light){
     TimuiEvent ev;
@@ -176,6 +205,7 @@ TIMUI_API void timui_input_init(TimuiInputParser *p){
     p->utf8_need = 0; p->utf8_len = 0; p->utf8_cp = 0; p->utf8_ptr = NULL;
     p->now_ms = 0; p->esc_since_ms = 0;
     p->paste_tail_len = 0;
+    p->hold = p->hold_off = 0; p->hold_len = 0; p->hold_since_ms = 0;
     p->csi_private = 0; p->csi_inter = 0;
     p->str_intro = 0; p->str_len = 0;
 }
@@ -202,6 +232,21 @@ TIMUI_API void timui_input_set_now(TimuiInputParser *p, uint64_t now_ms){
 static int timui_input_flush_esc_(TimuiInputParser *p, uint64_t now_ms, TimuiEventFn cb, void *ctx){
     int emitted = 0;
     if(!p) return 0;
+    /* A paste that does not end is not held for ever: it goes on as chunks. */
+    if(p->pasting && p->hold && !p->hold_off &&
+       now_ms - p->hold_since_ms >= TIMUI_PASTE_HOLD_MS){
+        p->hold_off = 1;
+        if(p->hold_len){
+            TimuiEvent ev;
+            ev.kind = TIMUI_EVENT_PASTE;
+            ev.as.paste.ptr = p->hold_buf;
+            ev.as.paste.len = p->hold_len;
+            ev.as.paste.whole = 0;
+            p->hold_len = 0;
+            if(cb) cb(ctx, &ev);
+            emitted = 1;
+        }
+    }
     if((p->state == 6 || p->state == 7) &&
        now_ms - p->esc_since_ms >= TIMUI_STRING_TIMEOUT_MS){
         p->state = 0;
@@ -231,6 +276,10 @@ static int timui_input_flush_esc_(TimuiInputParser *p, uint64_t now_ms, TimuiEve
 TIMUI_API int timui_input_timeout_ms(const TimuiInputParser *p, uint64_t now_ms){
     uint64_t limit, elapsed;
     if(!p) return -1;
+    if(p->pasting && p->hold && !p->hold_off){
+        elapsed = now_ms - p->hold_since_ms;
+        return elapsed >= TIMUI_PASTE_HOLD_MS ? 0 : (int)(TIMUI_PASTE_HOLD_MS - elapsed);
+    }
     if(p->state == 6 || p->state == 7) limit = TIMUI_STRING_TIMEOUT_MS;
     else if(p->state == 1 || p->state == 2 || p->state == 3 || p->state == 5) limit = TIMUI_ESC_TIMEOUT_MS;
     else return -1;
@@ -257,6 +306,7 @@ TIMUI_API size_t timui_input_feed(TimuiInputParser *p, const void *data, size_t 
         if(matched && (int)len >= need){
             p->pasting = 0;             /* terminator completed across feeds */
             p->paste_tail_len = 0;
+            count += paste_end_(p, cb, ctx);
             b += need; len -= (size_t)need;
         } else if(matched){
             /* Still a prefix (terminator split across >2 feeds): every byte of
@@ -271,7 +321,7 @@ TIMUI_API size_t timui_input_feed(TimuiInputParser *p, const void *data, size_t 
         } else {
             /* not a terminator — emit deferred bytes as paste content */
             if(p->paste_tail_len > 0){
-                emit_paste(cb, ctx, p->paste_tail, (size_t)p->paste_tail_len);
+                paste_content_(p, cb, ctx, p->paste_tail, (size_t)p->paste_tail_len);
                 count++;
             }
             p->paste_tail_len = 0;
@@ -286,10 +336,11 @@ TIMUI_API size_t timui_input_feed(TimuiInputParser *p, const void *data, size_t 
                 if(remaining >= 6 &&
                    b[i+1] == '[' && b[i+2] == '2' && b[i+3] == '0' && b[i+4] == '1' && b[i+5] == '~'){
                     if(&b[i] > p->paste_ptr){   /* skip empty payload (back-to-back START/END) */
-                        emit_paste(cb, ctx, p->paste_ptr, (size_t)(&b[i] - p->paste_ptr));
+                        paste_content_(p, cb, ctx, p->paste_ptr, (size_t)(&b[i] - p->paste_ptr));
                         count++;
                     }
                     p->pasting = 0;
+                    count += paste_end_(p, cb, ctx);
                     i += 5;
                 } else {
                     /* Potential partial terminator — check prefix match */
@@ -301,7 +352,7 @@ TIMUI_API size_t timui_input_feed(TimuiInputParser *p, const void *data, size_t 
                     if(is_prefix && remaining < 6){
                         /* Defer: emit content up to here, save partial bytes */
                         if(&b[i] > p->paste_ptr){
-                            emit_paste(cb, ctx, p->paste_ptr, (size_t)(&b[i] - p->paste_ptr));
+                            paste_content_(p, cb, ctx, p->paste_ptr, (size_t)(&b[i] - p->paste_ptr));
                             count++;
                         }
                         p->paste_tail_len = (int)remaining;
@@ -429,7 +480,10 @@ TIMUI_API size_t timui_input_feed(TimuiInputParser *p, const void *data, size_t 
                     p->csi_mouse = 0;
                 } else if(c == '~'){
                     int n = p->nparams ? p->param : 0;
-                    if(n == 200){ p->pasting = 1; p->paste_ptr = (const unsigned char *)&b[i+1]; }
+                    if(n == 200){
+                        p->pasting = 1; p->paste_ptr = (const unsigned char *)&b[i+1];
+                        p->hold_len = 0; p->hold_off = 0; p->hold_since_ms = p->now_ms;
+                    }
                     else if(n == 201){ p->pasting = 0; }
                     else { TimuiKey k = csi_tilde(n); if(k != TIMUI_KEY_UNKNOWN){ emit_key(cb, ctx, k, mods, 0); count++; } }
                 } else if(c == 'u'){
@@ -527,7 +581,7 @@ TIMUI_API size_t timui_input_feed(TimuiInputParser *p, const void *data, size_t 
     }
     if(p->pasting){   /* paste ran to end of feed: emit the chunk accumulated so far */
         size_t plen = (size_t)(&b[len] - p->paste_ptr);
-        if(plen > 0){ emit_paste(cb, ctx, p->paste_ptr, plen); count++; }
+        if(plen > 0){ paste_content_(p, cb, ctx, p->paste_ptr, plen); count++; }
     }
     return count;
 }

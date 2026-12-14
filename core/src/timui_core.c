@@ -56,6 +56,31 @@ static void ui_event_cb(void *ctx, const TimuiEvent *ev){
         if(ui->osc_fn) ui->osc_fn(ui->osc_user, ev->as.osc.ptr, ev->as.osc.len);
         return;
     }
+    if(ev->kind == TIMUI_EVENT_PASTE && ev->as.paste.whole){
+        char *repl = ui->paste_fn ? ui->paste_fn(ui->paste_user, ev->as.paste.ptr,
+                                                 ev->as.paste.len) : NULL;
+        queued = *ev;
+        queued.as.paste.whole = 0;
+        if(repl){
+            queued.as.paste.ptr = repl;
+            queued.as.paste.len = strlen(repl);
+        }
+        if(queued.as.paste.len){
+            size_t room = sizeof(ui->paste_buf) - (size_t)ui->paste_len;
+            size_t copy = queued.as.paste.len < room ? queued.as.paste.len : room;
+            if(copy < queued.as.paste.len) ui->events_dropped++;
+            memcpy(ui->paste_buf + ui->paste_len, queued.as.paste.ptr, copy);
+            queued.as.paste.ptr = ui->paste_buf + ui->paste_len;
+            queued.as.paste.len = copy;
+            ui->paste_len += (int)copy;
+            if(ui->event_count < (int)(sizeof(ui->events) / sizeof(ui->events[0])))
+                ui->events[ui->event_count++] = queued;
+            else
+                ui->events_dropped++;
+        }
+        free(repl);
+        return;
+    }
     if(ev->kind == TIMUI_EVENT_PASTE){
         size_t start, room, copy, orig_len, k;
         if(ui->trace_fd >= 0)
@@ -661,6 +686,12 @@ TIMUI_API void timui_inline_commit(Timui *ui, TimuiStr text){
     ui->inline_pending_len += text.len;
     if(text.ptr[text.len - 1] != '\n')
         ui->inline_pending[ui->inline_pending_len++] = '\n';
+}
+TIMUI_API void timui_set_paste_filter(Timui *ui, TimuiPasteFn fn, void *user){
+    if(!ui) return;
+    ui->paste_fn = fn;
+    ui->paste_user = user;
+    ui->input.hold = fn != NULL;
 }
 TIMUI_API void timui_set_osc_handler(Timui *ui, TimuiOscFn fn, void *user){
     if(!ui) return;
