@@ -32,6 +32,18 @@ static void emit_scheme(TimuiEventFn cb, void *ctx, int light){
     ev.as.scheme.light = light;
     if(cb) cb(ctx, &ev);
 }
+/* A string ended: pass on an OSC 5522 (clipboard), drop any other. */
+static int string_done_(TimuiInputParser *p, TimuiEventFn cb, void *ctx){
+    TimuiEvent ev;
+    if(p->str_intro != ']' || p->str_len < 5 ||
+       memcmp(p->str_buf, "5522;", 5))
+        return 0;
+    ev.kind = TIMUI_EVENT_OSC;
+    ev.as.osc.ptr = p->str_buf + 5;
+    ev.as.osc.len = p->str_len - 5;
+    if(cb) cb(ctx, &ev);
+    return 1;
+}
 static void emit_focus(TimuiEventFn cb, void *ctx, int focused){
     TimuiEvent ev;
     ev.kind = TIMUI_EVENT_FOCUS;
@@ -442,6 +454,7 @@ TIMUI_API size_t timui_input_feed(TimuiInputParser *p, const void *data, size_t 
         case 5: /* ESC + ']' 'P' '_': a reply, or an Alt key */
             if(string_starts_(p->str_intro, c)){
                 p->state = 6; p->str_len = 1;
+                p->str_buf[0] = (char)c;
                 break;
             }
             emit_key(cb, ctx, TIMUI_KEY_UNKNOWN, TIMUI_MOD_ALT, p->str_intro);
@@ -450,12 +463,19 @@ TIMUI_API size_t timui_input_feed(TimuiInputParser *p, const void *data, size_t 
             i--;   /* reprocess in ground; see the note in state 1 */
             break;
         case 6: /* OSC/DCS/APC string: dropped to BEL or ST */
-            if(c == 0x07){ p->state = 0; break; }
+            if(c == 0x07){ count += (size_t)string_done_(p, cb, ctx); p->state = 0; break; }
             if(c == 0x1b){ p->state = 7; break; }
-            if(++p->str_len > TIMUI_STRING_MAX){ p->state = 0; }
+            /* Only an OSC 5522 chunk may be longer. */
+            if(p->str_len >= TIMUI_STRING_MAX &&
+               (p->str_intro != ']' || p->str_len >= TIMUI_INPUT_STRING_MAX ||
+                memcmp(p->str_buf, "5522;", 5))){
+                p->state = 0;
+                break;
+            }
+            p->str_buf[p->str_len++] = (char)c;
             break;
         case 7: /* ESC inside a string */
-            if(c == '\\'){ p->state = 0; break; }
+            if(c == '\\'){ count += (size_t)string_done_(p, cb, ctx); p->state = 0; break; }
             /* ECMA-48: an ESC that does not start ST ends the string */
             p->state = 1; p->esc_since_ms = p->now_ms;
             i--;

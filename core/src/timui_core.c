@@ -50,6 +50,12 @@ static void trace_write_(int fd, const char *tag, const unsigned char *b, size_t
 static void ui_event_cb(void *ctx, const TimuiEvent *ev){
     Timui *ui = (Timui *)ctx;
     TimuiEvent queued;
+    if(ev->kind == TIMUI_EVENT_OSC){
+        /* Not queued: a transfer is many strings, and the host takes each
+         * as it is read. */
+        if(ui->osc_fn) ui->osc_fn(ui->osc_user, ev->as.osc.ptr, ev->as.osc.len);
+        return;
+    }
     if(ev->kind == TIMUI_EVENT_PASTE){
         size_t start, room, copy, orig_len, k;
         if(ui->trace_fd >= 0)
@@ -655,6 +661,11 @@ TIMUI_API void timui_inline_commit(Timui *ui, TimuiStr text){
     ui->inline_pending_len += text.len;
     if(text.ptr[text.len - 1] != '\n')
         ui->inline_pending[ui->inline_pending_len++] = '\n';
+}
+TIMUI_API void timui_set_osc_handler(Timui *ui, TimuiOscFn fn, void *user){
+    if(!ui) return;
+    ui->osc_fn = fn;
+    ui->osc_user = user;
 }
 TIMUI_API int timui_poll_fd(const Timui *ui){
     /* -1 also covers fake/test transports, which set read_fd to -1. */

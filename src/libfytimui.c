@@ -10,6 +10,7 @@
 
 #include <libfytimui/libfytimui-layout.h>
 #include "fytim_sgr.h"
+#include "fytim_clip.h"
 #include "timui.h"
 
 #include <limits.h>
@@ -212,6 +213,7 @@ struct fytim_mode {
 
 
 static int key_filter_(void *user, TimuiKey key, uint32_t cp, uint32_t mods);
+static void osc_cb_(void *user, const char *ptr, size_t len);
 static bool modes_init_(struct fytim *ft);
 static void modes_free_(struct fytim *ft);
 static void complete_leave(struct fytim *ft);
@@ -359,6 +361,8 @@ struct fytim {
      * clipboard of the terminal (decision 0008). */
     enum fytim_screen screen;
     bool   clipboard;
+    bool   clipboard_read;
+    struct fytim_clip clip;        /* the read of the clipboard in flight */
     /* A selection over a text region of the page, in cells of the region:
      * where the drag started and where it is now. @sel_id names the region,
      * which a later page may no longer hold. */
@@ -395,6 +399,7 @@ void fytim_cfg_default(struct fytim_cfg *cfg)
     cfg->output_fd = -1;
     cfg->mouse     = false;   /* selection and copy stay with the terminal */
     cfg->clipboard = false;
+    cfg->clipboard_read = false;
     cfg->workband_rows = 0;   /* 0 selects the default */
     cfg->intr_signal   = false;
     cfg->screen        = FYTIM_SCREEN_INLINE;
@@ -472,6 +477,8 @@ struct fytim *fytim_create(const struct fytim_cfg *cfg)
     ft->intr_signal = cfg->intr_signal;
     ft->screen = cfg->screen;
     ft->clipboard = cfg->clipboard;
+    ft->clipboard_read = cfg->clipboard_read;
+    fytim_clip_init(&ft->clip);
     if(ft->screen == FYTIM_SCREEN_ALT) ft->mouse = true;
 
     ft->wb_default_max = (cfg->workband_rows > 0) ? cfg->workband_rows
@@ -503,6 +510,7 @@ struct fytim *fytim_create(const struct fytim_cfg *cfg)
         return NULL;
     }
     timui_set_key_filter(ft->ui, key_filter_, ft);
+    timui_set_osc_handler(ft->ui, osc_cb_, ft);
 
     ft->chord_timeout_ms = FYTIM_CHORD_TIMEOUT_MS;
     ft->idle_poll_ms = FYTIM_IDLE_POLL_MS;
@@ -637,6 +645,7 @@ void fytim_destroy(struct fytim *ft)
     for(i = 0; i < ft->ev_n; i++)
         free((char *)ft->evq[(ft->ev_head + i) % FYTIM_EVQ_CAP].text);
     free(ft->ev_last);
+    fytim_clip_fini(&ft->clip);
     free(ft);
 }
 
@@ -6597,6 +6606,56 @@ enum fytim_result fytim_copy(struct fytim *ft, const char *text, size_t len)
     str.len = len;
     timui_clipboard_set(&t, str);
     return FYTIM_OK;
+}
+
+/* A string of the answer to a read of the clipboard: the end of it is an
+ * event. */
+static void osc_cb_(void *user, const char *ptr, size_t len)
+{
+    struct fytim *ft = user;
+    enum fytim_clip_status st = fytim_clip_feed(&ft->clip, ptr, len);
+    struct fytim_event *qe;
+    size_t n = 0;
+    char *data = NULL;
+
+    if(st == FYTIM_CLIP_PENDING) return;
+    if(st == FYTIM_CLIP_OK) data = (char *)fytim_clip_take(&ft->clip, &n);
+    if(st == FYTIM_CLIP_OK && !data) st = FYTIM_CLIP_FAILED;
+    ev_push(ft, FYTIM_EVENT_CLIPBOARD, data, n, 0, 0);
+    qe = &ft->evq[(ft->ev_head + ft->ev_n - 1) % FYTIM_EVQ_CAP];
+    qe->clipboard = (enum fytim_clipboard_status)st;
+    fytim_clip_cancel(&ft->clip);
+}
+
+enum fytim_result fytim_clipboard_request(struct fytim *ft, const char *mime,
+                                          size_t max_bytes)
+{
+    char *req;
+    size_t n;
+    int rc;
+
+    if(!ft || !mime || !max_bytes) return FYTIM_ERR_INVALID;
+    if(!ft->clipboard_read) return FYTIM_ERR_UNSUPPORTED;
+    if(ft->closed) return FYTIM_ERR_CLOSED;
+    rc = fytim_clip_begin(&ft->clip, mime, max_bytes, &req, &n);
+    if(rc) return rc == -2 ? FYTIM_ERR_NOMEM : FYTIM_ERR_INVALID;
+    if(timui_write_all_(ft->out_fd, req, n) != (int)n){
+        fytim_clip_cancel(&ft->clip);
+        free(req);
+        return FYTIM_ERR_IO;
+    }
+    free(req);
+    return FYTIM_OK;
+}
+
+void fytim_clipboard_cancel(struct fytim *ft)
+{
+    if(ft) fytim_clip_cancel(&ft->clip);
+}
+
+bool fytim_clipboard_pending(const struct fytim *ft)
+{
+    return ft && ft->clip.active;
 }
 
 enum fytim_result fytim_emit(struct fytim *ft, const void *data, size_t len)

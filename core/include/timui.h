@@ -1080,7 +1080,8 @@ typedef enum {
     TIMUI_EVENT_PASTE, TIMUI_EVENT_RESIZE, TIMUI_EVENT_FOCUS, /* RESIZE reserved */
     TIMUI_EVENT_TIMER, TIMUI_EVENT_USER,
     TIMUI_EVENT_CURSOR_REPORT,  /* CSI row;col R, 1-based */
-    TIMUI_EVENT_SCHEME          /* CSI ? 997 ; 1|2 n: dark or light scheme */
+    TIMUI_EVENT_SCHEME,         /* CSI ? 997 ; 1|2 n: dark or light scheme */
+    TIMUI_EVENT_OSC             /* an OSC 5522 string (clipboard): its payload */
 } TimuiEventKind;
 
 typedef enum {
@@ -1112,12 +1113,17 @@ struct TimuiEvent {
         struct { int focused; } focus;
         struct { int row; int col; } cursor;
         struct { int light; } scheme;
+        struct { const char *ptr; size_t len; } osc;   /* after "5522;" */
     } as;
 };
 
 /* ---- Input parser (legacy + CSI; incremental, callback-based) -------- *
  * Feed raw input bytes; complete key/text events are delivered to cb. The
  * parser holds state, so a sequence split across feeds still completes. */
+/* The longest string (OSC, DCS or APC) the parser takes in. A longer one is
+ * dropped; an OSC 5522 chunk is passed on whole when it is within this. */
+#define TIMUI_INPUT_STRING_MAX 16384
+
 typedef struct {
     int         state;     /* 0 ground, 1 esc, 2 csi, 3 ss3, 4 utf8,
                               5 esc + string introducer, 6 string,
@@ -1143,7 +1149,9 @@ typedef struct {
     int         csi_private;   /* CSI private marker '?' '>' '=' seen: a reply */
     int         csi_inter;     /* CSI intermediate byte seen: a reply */
     unsigned char str_intro;   /* ']' 'P' '_' after ESC, state 5 */
-    size_t      str_len;       /* bytes of the string dropped, state 6 */
+    size_t      str_len;       /* bytes of the string, state 6 */
+    char        str_buf[TIMUI_INPUT_STRING_MAX]; /* an OSC string, kept to
+                                  its end: only OSC 5522 is passed on */
 } TimuiInputParser;
 
 typedef void (*TimuiEventFn)(void *ctx, const TimuiEvent *ev);
@@ -1274,6 +1282,11 @@ TIMUI_API void timui_clipboard_set(TimuiTransport *t, TimuiStr text);
 typedef int (*TimuiKeyFilter)(void *user, TimuiKey key, uint32_t codepoint,
                               uint32_t mods);
 TIMUI_API void timui_set_key_filter(Timui *ui, TimuiKeyFilter fn, void *user);
+
+/* The host takes the payload of each OSC 5522 string (the text after
+ * "5522;") as it is read. @ptr is valid during the call only. */
+typedef void (*TimuiOscFn)(void *user, const char *ptr, size_t len);
+TIMUI_API void timui_set_osc_handler(Timui *ui, TimuiOscFn fn, void *user);
 
 /* Local delta. Called with each run of bytes just before it is written to the
  * terminal, in the order they are written. The bytes are only valid for the

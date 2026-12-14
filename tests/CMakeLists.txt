@@ -88,6 +88,19 @@ if(ASAN_C_FLAGS)
     target_link_options(test_fytim_sgr PRIVATE ${ASAN_C_FLAGS})
 endif()
 
+add_executable(test_fytim_clip test_fytim_clip.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c)
+target_include_directories(test_fytim_clip PRIVATE ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/include)
+if(ASAN_C_FLAGS)
+    target_compile_options(test_fytim_clip PRIVATE ${ASAN_C_FLAGS})
+    target_link_options(test_fytim_clip PRIVATE ${ASAN_C_FLAGS})
+endif()
+foreach(t request_bytes one_chunk split_inside_a_quad other_type_is_skipped
+          no_data_is_empty errors limit broken_answers ignored)
+    add_test(NAME fytim.clip.${t} COMMAND test_fytim_clip ${t})
+endforeach()
+
 add_executable(test_fytim_layout test_fytim_layout.c
                ${CMAKE_SOURCE_DIR}/src/fytim_layout.c)
 target_include_directories(test_fytim_layout PRIVATE
@@ -113,6 +126,7 @@ endforeach()
 add_executable(test_fytim_band test_fytim_band.c
                ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                $<TARGET_OBJECTS:fytimui-core>)
 target_include_directories(test_fytim_band PRIVATE
@@ -164,6 +178,7 @@ endforeach()
 add_executable(test_fytim_surface test_fytim_surface.c
                ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                $<TARGET_OBJECTS:fytimui-core>)
 target_include_directories(test_fytim_surface PRIVATE
@@ -196,6 +211,7 @@ endforeach()
 add_executable(test_fytim_workpane test_fytim_workpane.c
                ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                $<TARGET_OBJECTS:fytimui-core>)
 target_include_directories(test_fytim_workpane PRIVATE
@@ -273,6 +289,7 @@ endforeach()
 add_executable(test_fytim_page test_fytim_page.c
                ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                $<TARGET_OBJECTS:fytimui-core>)
 target_include_directories(test_fytim_page PRIVATE
@@ -329,6 +346,7 @@ if(libfymd4c_FOUND AND Threads_FOUND)
     add_executable(bench_fytim_page bench_fytim_page.c
                    ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+                   ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                    $<TARGET_OBJECTS:fytimui-core>)
     target_include_directories(bench_fytim_page PRIVATE
@@ -348,6 +366,7 @@ endif()
 add_executable(test_fytim_surface_keys test_fytim_surface_keys.c
                ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                $<TARGET_OBJECTS:fytimui-core>)
 target_include_directories(test_fytim_surface_keys PRIVATE
@@ -377,6 +396,7 @@ endforeach()
 add_executable(test_fytim_resize test_fytim_resize.c
                ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                $<TARGET_OBJECTS:fytimui-core>)
 target_include_directories(test_fytim_resize PRIVATE
@@ -402,6 +422,7 @@ endforeach()
 add_executable(test_fytim_scheme test_fytim_scheme.c
                ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                $<TARGET_OBJECTS:fytimui-core>)
 target_include_directories(test_fytim_scheme PRIVATE
@@ -420,11 +441,35 @@ foreach(t reports_become_events two_reports_keep_order
     add_test(NAME fytim.scheme.${t} COMMAND test_fytim_scheme ${t})
 endforeach()
 
+# Clipboard reads (OSC 5522): need a real pty.
+add_executable(test_fytim_clipboard test_fytim_clipboard.c
+               ${CMAKE_SOURCE_DIR}/src/libfytimui.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
+               ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
+               $<TARGET_OBJECTS:fytimui-core>)
+target_include_directories(test_fytim_clipboard PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/core/include
+    ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_fytim_clipboard PRIVATE Threads::Threads)
+if(ASAN_C_FLAGS)
+    target_compile_options(test_fytim_clipboard PRIVATE ${ASAN_C_FLAGS})
+    target_link_options(test_fytim_clipboard PRIVATE ${ASAN_C_FLAGS})
+endif()
+
+foreach(t request_is_written off_by_default answer_is_one_event many_chunks
+          failures_are_events unasked_answer_is_silent)
+    add_test(NAME fytim.clipboard.${t} COMMAND test_fytim_clipboard ${t})
+endforeach()
+
 # What a published cell looks like on a REAL terminal: only with libvterm.
 if(VTERM_FOUND)
     add_executable(test_fytim_surface_vt test_fytim_surface_vt.c
                    ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+                   ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                    $<TARGET_OBJECTS:fytimui-core>)
     target_include_directories(test_fytim_surface_vt PRIVATE
@@ -453,6 +498,7 @@ if(VTERM_FOUND)
     add_executable(test_fytim_workpane_vt test_fytim_workpane_vt.c
                    ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+                   ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                    $<TARGET_OBJECTS:fytimui-core>)
     target_include_directories(test_fytim_workpane_vt PRIVATE
@@ -508,6 +554,7 @@ if(VTERM_FOUND)
     add_executable(test_fytim_page_vt test_fytim_page_vt.c
                    ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+                   ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                    $<TARGET_OBJECTS:fytimui-core>)
     target_include_directories(test_fytim_page_vt PRIVATE
@@ -544,6 +591,7 @@ if(VTERM_FOUND)
         add_executable(test_fytim_md_vt test_fytim_md_vt.c
                        ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                        ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+                       ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                        ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                        $<TARGET_OBJECTS:fytimui-core>)
         target_include_directories(test_fytim_md_vt PRIVATE
@@ -572,6 +620,7 @@ if(VTERM_FOUND)
     add_executable(test_fytim_vt test_fytim_vt.c
                    ${CMAKE_SOURCE_DIR}/src/libfytimui.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_sgr.c
+                   ${CMAKE_SOURCE_DIR}/src/fytim_clip.c
                    ${CMAKE_SOURCE_DIR}/src/fytim_layout.c
                    $<TARGET_OBJECTS:fytimui-core>)
     target_include_directories(test_fytim_vt PRIVATE

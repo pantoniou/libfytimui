@@ -98,7 +98,21 @@ enum fytim_event_type {
     /* The terminal changed its colour scheme (mode 2031, enabled by
      * fytim_cfg.scheme_reports). fytim_event.light says which. The host
      * asks the terminal for the new colours: the report carries none. */
-    FYTIM_EVENT_SCHEME
+    FYTIM_EVENT_SCHEME,
+    /* The answer to fytim_clipboard_request() ended. fytim_event.clipboard
+     * says how. With FYTIM_CLIPBOARD_OK the bytes are in text/text_len, with
+     * the lifetime of FYTIM_EVENT_LINE text; otherwise text is NULL. */
+    FYTIM_EVENT_CLIPBOARD
+};
+
+enum fytim_clipboard_status {
+    FYTIM_CLIPBOARD_NONE = 0,    /* not a clipboard event */
+    FYTIM_CLIPBOARD_OK,          /* the data is there */
+    FYTIM_CLIPBOARD_DENIED,      /* the terminal, or the user, said no */
+    FYTIM_CLIPBOARD_UNSUPPORTED, /* the terminal does not have the protocol */
+    FYTIM_CLIPBOARD_TOO_BIG,     /* more than the limit of the request */
+    FYTIM_CLIPBOARD_EMPTY,       /* nothing of that type on the clipboard */
+    FYTIM_CLIPBOARD_FAILED       /* any other failure, or a broken answer */
 };
 
 struct fytim_event {
@@ -137,6 +151,9 @@ struct fytim_event {
     /* FYTIM_EVENT_SELECT: the cell the selection ended on. */
     int end_row;
     int end_col;
+
+    /* FYTIM_EVENT_CLIPBOARD: how the request ended. */
+    enum fytim_clipboard_status clipboard;
 };
 
 /* Pop one event. Returns false when the queue is empty. */
@@ -149,6 +166,27 @@ bool fytim_next_event(struct fytim *ft, struct fytim_event *out) FYTIM_EXPORT;
  */
 enum fytim_result fytim_copy(struct fytim *ft, const char *text,
                              size_t len) FYTIM_EXPORT;
+
+/*
+ * Ask the terminal for the clipboard as @mime (such as "image/png"), at most
+ * @max_bytes of it, with the kitty clipboard protocol (OSC 5522). The answer
+ * comes later as FYTIM_EVENT_CLIPBOARD: the terminal may ask the user first,
+ * and one that does not know the protocol never answers, so the host keeps
+ * its own time limit and ends the request with fytim_clipboard_cancel().
+ * One request is outstanding at a time. FYTIM_ERR_UNSUPPORTED unless
+ * fytim_cfg.clipboard_read is set; FYTIM_ERR_INVALID for no type, a type of
+ * more than 127 bytes, no limit, or a request already outstanding;
+ * FYTIM_ERR_CLOSED after the UI has shut down; FYTIM_ERR_IO when the
+ * terminal cannot be written.
+ */
+enum fytim_result fytim_clipboard_request(struct fytim *ft, const char *mime,
+                                          size_t max_bytes) FYTIM_EXPORT;
+
+/* Drop the request that is outstanding. A late answer is then ignored. */
+void fytim_clipboard_cancel(struct fytim *ft) FYTIM_EXPORT;
+
+/* Whether a request is outstanding. */
+bool fytim_clipboard_pending(const struct fytim *ft) FYTIM_EXPORT;
 
 /*
  * Write the @len bytes of @data to the terminal as they are: a control

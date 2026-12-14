@@ -138,6 +138,8 @@ struct Timui {
     uint32_t          key_cp;       /* codepoint of the last key event (0 = none) */
     TimuiKeyFilter    key_filter;   /* the host's filter of keys, or NULL */
     void             *key_filter_user;
+    TimuiOscFn        osc_fn;       /* the host's taker of OSC 5522, or NULL */
+    void             *osc_user;
     int               mouse_wheel;  /* accumulated wheel delta this frame (+up/-down) */
     int               mouse_wheel_x, mouse_wheel_y; /* cell of the wheel event */
     int               mouse_x, mouse_y;   /* last reported cell (0-based) */

@@ -14,6 +14,7 @@ set(_fytimui_sources
     libfytimui.c
     fytim_layout.c
     fytim_sgr.c
+    fytim_clip.c
 )
 
 set(_fytimui_incdir ${PROJECT_SOURCE_DIR}/include)
