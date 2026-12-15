@@ -1187,15 +1187,18 @@ TIMUI_API uint64_t timui_now_ms(void);   /* monotonic milliseconds */
  * needs the sequence, because a chord and the key after it are one order and
  * not two facts.
  *
- * The log is rebuilt by each timui_begin and holds keys and typed characters,
- * pasted text included. It is bounded; input past the bound is dropped rather
- * than reordered.
+ * The log is rebuilt by each timui_begin and holds keys and typed characters.
+ * Pasted text is one record, whatever its length: @paste points to its bytes,
+ * which stay valid until the next timui_begin. The log is bounded; input past
+ * the bound is dropped rather than reordered.
  */
 typedef struct {
-    int      is_text;     /* a typed character, rather than a named key */
+    int      is_text;     /* a typed character or pasted text, not a key */
     TimuiKey key;         /* the key, when is_text is 0 */
     uint32_t codepoint;   /* the character, or the one a chord was typed with */
     uint32_t mods;        /* TIMUI_MOD_* */
+    const char *paste;    /* pasted text, or NULL */
+    size_t   paste_len;   /* the bytes of @paste */
 } TimuiInputRecord;
 
 /*

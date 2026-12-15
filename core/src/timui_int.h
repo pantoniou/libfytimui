@@ -19,6 +19,11 @@
  * writes flickers. Writes larger than the buffer spill through directly
  * (after a flush), keeping ordering. */
 #define TIMUI_FD_OBUF_CAP 32768
+/*
+ * The most input that one frame decodes: a held paste, which the parser gives
+ * on whole, and the new input of the frame, one read and the pushback.
+ */
+#define TIMUI_FRAME_INPUT_MAX (TIMUI_PASTE_HOLD_MAX + 2048)
 typedef struct {
     int read_fd;
     int write_fd;
@@ -106,11 +111,12 @@ struct Timui {
     TimuiInteract     ia;
     TimuiTheme        theme;
     const TimuiStylesheet *stylesheet;   /* borrowed; caller owns parse/free */
-    char              text_in[TIMUI_PASTE_HOLD_MAX + 256]; /* a held paste is
-                                                              delivered whole */
+    char              text_in[TIMUI_FRAME_INPUT_MAX]; /* a held paste is
+                                                         delivered whole */
     int               text_in_len;
-    char              paste_buf[TIMUI_PASTE_HOLD_MAX];   /* bracketed-paste accumulator (ev ptr is transient; a paste
-                                         * can also span several reads -> several events per frame) */
+    /* The pasted text of the frame. A paste event and its record in the
+     * input log point here until the next timui_begin. */
+    char              paste_buf[TIMUI_FRAME_INPUT_MAX];
     int               paste_len;
     char              paste_utf8_tail[4];
     int               paste_utf8_tail_len;
@@ -122,7 +128,7 @@ struct Timui {
     int               enter_at[32];
     uint32_t          enter_mods[32];
     int               enter_count;
-    char              pending_in[TIMUI_PASTE_HOLD_MAX + 256];
+    char              pending_in[TIMUI_FRAME_INPUT_MAX];
     int               pending_in_len;
     /* Bytes a host gave back because the key before them changed where they
      * belong. They are decoded ahead of the terminal by the next frame. */

@@ -219,11 +219,18 @@ static void modes_free_(struct fytim *ft);
 static void complete_leave(struct fytim *ft);
 static void complete_seen(struct fytim *ft);
 
-/* Bytes of keys, bounded: a key past the bound is not written. */
+/*
+ * Bytes of keys. The buffer grows; with @max set, a key past @max bytes is not
+ * written. A paste of any length goes to a program whole.
+ */
 struct key_out {
-    char buf[512];
-    size_t len;
+    char *buf;
+    size_t len, cap;
+    size_t max;                    /* the bound, or 0 for none */
 };
+
+/* What the core takes back with timui_input_push(): its pushback buffer. */
+#define FYTIM_HELD_MAX 512
 
 struct fytim {
     Timui             *ui;
@@ -446,6 +453,7 @@ struct fytim *fytim_create(const struct fytim_cfg *cfg)
         return NULL;
     ft = calloc(1, sizeof *ft);
     if(!ft) return NULL;
+    ft->held.max = FYTIM_HELD_MAX;
 
     tcfg.input_fd  = (cfg->input_fd  >= 0) ? cfg->input_fd  : STDIN_FILENO;
     tcfg.output_fd = (cfg->output_fd >= 0) ? cfg->output_fd : STDOUT_FILENO;
@@ -619,6 +627,7 @@ void fytim_destroy(struct fytim *ft)
     struct fytim_workband *wb, *wnext;
     int i;
     if(!ft) return;
+    free(ft->held.buf);
     for(p = ft->panes; p; p = next){
         next = p->next;
         pane_free(p);
@@ -6185,7 +6194,18 @@ static void draw_band(struct fytim *ft, TimuiFrame *f,
 
 static void key_put(struct key_out *k, const char *bytes, size_t n)
 {
-    if(k->len + n > sizeof k->buf) return;
+    size_t cap;
+    char *grown;
+
+    if(!n || (k->max && k->len + n > k->max)) return;
+    if(k->len + n > k->cap){
+        cap = k->cap ? k->cap : 256;
+        while(cap < k->len + n) cap *= 2;
+        grown = realloc(k->buf, cap);
+        if(!grown) return;
+        k->buf = grown;
+        k->cap = cap;
+    }
     memcpy(k->buf + k->len, bytes, n);
     k->len += n;
 }
@@ -6266,13 +6286,12 @@ static void surface_keys_emit(struct fytim *ft, struct key_out *k)
 static void surface_keys_collect(struct fytim *ft, TimuiFrame *f)
 {
     TimuiInputRecord rec;
-    struct key_out k;
+    struct key_out k = { 0 };
     const char *seq;
     char utf8[4];
     char ctl;
     int i, n;
 
-    k.len = 0;
     n = timui_input_log_count(f);
     for(i = 0; i < n; i++){
         if(!timui_input_log_at(f, i, &rec)) break;
@@ -6282,6 +6301,10 @@ static void surface_keys_collect(struct fytim *ft, TimuiFrame *f)
            key_dispatch_(ft, ft->mode_surface, rec.key, rec.codepoint,
                          rec.mods, &k))
             continue;
+        if(rec.paste){
+            key_put(&k, rec.paste, rec.paste_len);
+            continue;
+        }
         if(rec.is_text){
             key_put(&k, utf8, fytim_utf8_put_(utf8, rec.codepoint));
             continue;
@@ -6315,6 +6338,7 @@ static void surface_keys_collect(struct fytim *ft, TimuiFrame *f)
     }
 
     surface_keys_emit(ft, &k);
+    free(k.buf);
 }
 
 /* ---- the mouse on a tile ------------------------------------------------ */

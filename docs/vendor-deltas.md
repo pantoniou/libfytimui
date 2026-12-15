@@ -321,3 +321,19 @@ image on, each cell was split in two and the row grew. The table of Mn and Me
 ranges is generated from Unicode 15.0.
 
 Covered by `test_other_marks_combine`.
+
+## A paste is one record of the input log
+
+**Files:** `core/include/timui.h`, `core/src/timui_int.h`, `core/src/timui_core.c`
+
+The input log took a paste as one record for each character, and holds 256
+records. A paste that the parser held for the paste filter, up to 8 KiB, comes
+in one frame, so a surface that holds the keys got its first 256 characters
+and nothing else. A paste is now one record: `TimuiInputRecord.paste` points
+to its bytes in `paste_buf`, valid until the next `timui_begin`. `paste_buf`,
+`text_in` and `pending_in` hold `TIMUI_FRAME_INPUT_MAX` bytes: a held paste
+and the new input of the frame, so the frame that lets go of a held paste
+does not drop the bytes that came with it.
+
+Covered by `fytim.surface.keys.regression_held_paste_reaches_a_surface` and
+`fytim.surface.keys.regression_long_paste_reaches_a_surface`.

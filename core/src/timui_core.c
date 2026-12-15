@@ -725,21 +725,23 @@ static void timui_input_log_add_(Timui *ui, int is_text, TimuiKey key,
     if(ui->input_log_count >= (int)(sizeof(ui->input_log) / sizeof(ui->input_log[0])))
         return;
     r = &ui->input_log[ui->input_log_count++];
+    memset(r, 0, sizeof(*r));
     r->is_text   = is_text;
     r->key       = key;
     r->codepoint = cp;
     r->mods      = mods;
 }
-/* Pasted text is typed text: log each character of it, in order. */
+/* Log pasted text as one record: a record for each character would fill the
+ * bounded log with the first lines of a paste. @ptr lives in paste_buf. */
 static void timui_input_log_add_paste_(Timui *ui, const char *ptr, size_t len){
-    size_t off = 0;
-    while(ptr && off < len){
-        uint32_t cp = 0;
-        int adv = timui_utf8_decode(ptr + off, len - off, &cp);
-        if(adv <= 0) break;
-        timui_input_log_add_(ui, 1, TIMUI_KEY_UNKNOWN, cp, TIMUI_MOD_NONE);
-        off += (size_t)adv;
-    }
+    TimuiInputRecord *r;
+    if(!ptr || !len) return;
+    if(ui->input_log_count >= (int)(sizeof(ui->input_log) / sizeof(ui->input_log[0])))
+        return;
+    timui_input_log_add_(ui, 1, TIMUI_KEY_UNKNOWN, 0, TIMUI_MOD_NONE);
+    r = &ui->input_log[ui->input_log_count - 1];
+    r->paste = ptr;
+    r->paste_len = len;
 }
 TIMUI_API TimuiResult timui_input_push(Timui *ui, const void *data, size_t len){
     if(!ui || (!data && len)) return TIMUI_ERR_INVALID_ARGUMENT;
