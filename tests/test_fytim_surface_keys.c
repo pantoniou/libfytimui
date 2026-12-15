@@ -560,6 +560,130 @@ static void test_returned_tail_reaches_a_surface(void)
     h_close(&h);
 }
 
+/* A paste filter that leaves every paste as it is, as a host's filter does
+ * for text: it makes the parser hold a paste to give it on whole. */
+static char *keep_paste(void *user, const char *ptr, size_t len)
+{
+    (void)user; (void)ptr; (void)len;
+    return NULL;
+}
+
+/* Text of @len bytes over many lines, with a character of two bytes. */
+static char *paste_text(size_t len)
+{
+    static const char line[] = "pasted line \xc3\xa9 of the text 0123456789\n";
+    char *text = malloc(len + 1);
+    size_t i;
+    if(!text) return NULL;
+    for(i = 0; i < len; i++) text[i] = line[i % (sizeof line - 1)];
+    text[len] = '\0';
+    return text;
+}
+
+/*
+ * Write @len bytes of input in pieces that a pipe takes, pump between them,
+ * and collect what the surface @s was given in @out (@cap bytes). A frame
+ * reads a few hundred bytes, so pump on after the input until @want bytes
+ * came, or until twice the frames that read @len bytes at 128 a frame have
+ * run. Returns the bytes collected.
+ */
+static size_t type_long(struct harness *h, struct fytim_surface *s,
+                        const char *in, size_t len, size_t want,
+                        char *out, size_t cap)
+{
+    struct fytim_event ev;
+    size_t sent = 0, n = 0, piece;
+    int idle = 0;
+    while(sent < len || (n < want && idle < (int)(len / 64) + 64)){
+        if(sent < len){
+            piece = len - sent < 1024 ? len - sent : 1024;
+            h_keys(h, in + sent, piece);
+            sent += piece;
+        } else {
+            idle++;
+        }
+        CHECK(fytim_pump(h->ft) == FYTIM_OK);
+        h_drain(h);
+        while(fytim_next_event(h->ft, &ev)){
+            if(ev.type != FYTIM_EVENT_SURFACE_KEYS) continue;
+            CHECK(ev.surface == s);
+            if(n + ev.text_len <= cap){
+                memcpy(out + n, ev.text, ev.text_len);
+                n += ev.text_len;
+            }
+        }
+    }
+    return n;
+}
+
+/*
+ * Paste @len bytes between "a" and "b" into a surface, with a paste filter
+ * when @filter: the surface takes all of it, in order, and the markers of the
+ * paste stay out.
+ */
+static void paste_into_surface(size_t len, bool filter)
+{
+    struct harness h;
+    struct fytim_surface *s;
+    char *text, *in, *got, *want;
+    size_t in_len, want_len, n;
+    if(!h_open(&h)){ CHECK(0); return; }
+    if(filter) fytim_set_paste_filter(h.ft, keep_paste, NULL);
+    s = fytim_surface_open(h.ft, 2, 8);
+    CHECK(fytim_surface_set_keys(s, true) == FYTIM_OK);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h);
+    text = paste_text(len);
+    in = malloc(len + 16);
+    want = malloc(len + 2);
+    got = malloc(len + 64);
+    if(!text || !in || !want || !got){ CHECK(0); goto out; }
+    in_len = (size_t)sprintf(in, "a\x1b[200~");
+    memcpy(in + in_len, text, len);
+    in_len += len;
+    memcpy(in + in_len, "\x1b[201~b", 7);
+    in_len += 7;
+    want[0] = 'a';
+    memcpy(want + 1, text, len);
+    want[len + 1] = 'b';
+    want_len = len + 2;
+    n = type_long(&h, s, in, in_len, want_len, got, len + 64);
+    if(n != want_len)
+        printf("  got %zu bytes of %zu\n", n, want_len);
+    CHECK(n == want_len);
+    CHECK(n == want_len && memcmp(got, want, want_len) == 0);
+out:
+    free(text); free(in); free(want); free(got);
+    fytim_surface_close(s);
+    h_close(&h);
+}
+
+/* A paste that the parser holds, a few kilobytes, reaches the surface whole:
+ * not only the characters that one frame of the input log can name. */
+static void test_regression_held_paste_reaches_a_surface(void)
+{
+    paste_into_surface(4000, true);
+}
+
+/* A paste longer than the parser holds goes on in pieces, and no piece is
+ * lost when the hold gives way. */
+static void test_regression_long_paste_reaches_a_surface(void)
+{
+    paste_into_surface(40000, true);
+}
+
+/* With no paste filter, a paste is not held, and arrives whole too. */
+static void test_unheld_paste_reaches_a_surface(void)
+{
+    paste_into_surface(20000, false);
+}
+
+/* An empty paste gives the surface nothing between the keys around it. */
+static void test_empty_paste_gives_nothing(void)
+{
+    paste_into_surface(0, true);
+}
+
 static void test_null_safety(void)
 {
     CHECK(fytim_surface_set_keys(NULL, true) == FYTIM_ERR_INVALID);
@@ -587,6 +711,12 @@ static const struct case_ent cases[] = {
     { "content_paints_while_holding_keys", test_content_paints_while_holding_keys },
     { "returned_tail_reaches_the_prompt", test_returned_tail_reaches_the_prompt },
     { "returned_tail_reaches_a_surface", test_returned_tail_reaches_a_surface },
+    { "regression_held_paste_reaches_a_surface",
+      test_regression_held_paste_reaches_a_surface },
+    { "regression_long_paste_reaches_a_surface",
+      test_regression_long_paste_reaches_a_surface },
+    { "unheld_paste_reaches_a_surface",  test_unheld_paste_reaches_a_surface },
+    { "empty_paste_gives_nothing",       test_empty_paste_gives_nothing },
     { "null_safety",                     test_null_safety },
 };
 

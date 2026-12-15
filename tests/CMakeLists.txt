@@ -387,6 +387,9 @@ foreach(t typed_text_reaches_the_surface enter_is_a_return
           repeated_keys_all_arrive prompt_does_not_see_the_keys
           keys_return_to_the_prompt close_returns_the_keys
           only_one_surface_holds_the_keys content_paints_while_holding_keys
+          regression_held_paste_reaches_a_surface
+          regression_long_paste_reaches_a_surface
+          unheld_paste_reaches_a_surface empty_paste_gives_nothing
           null_safety)
     add_test(NAME fytim.surface.keys.${t}
              COMMAND test_fytim_surface_keys ${t})
