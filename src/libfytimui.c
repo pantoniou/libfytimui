@@ -27,7 +27,9 @@
 #define FYTIM_VERSION_STRING "0.0.0"
 #endif
 
-#define FYTIM_INPUT_CAP    4096
+/* The most text that the input line holds: a prompt that the user writes in an
+ * editor, or pastes, can be pages long. */
+#define FYTIM_INPUT_CAP    (256u << 10)
 #define FYTIM_EVQ_CAP      16
 #define FYTIM_HIST_DEFAULT 64
 #define FYTIM_WORKBAND_DEFAULT 4  /* default max content rows per work-band */
@@ -4011,7 +4013,7 @@ enum fytim_result fytim_set_completion_auto(struct fytim *ft, bool on)
 /* The line as it stands asks nothing of an automatic popup. */
 static void complete_seen(struct fytim *ft)
 {
-    memcpy(ft->comp_seen, ft->input, sizeof ft->comp_seen);
+    memcpy(ft->comp_seen, ft->input, strlen(ft->input) + 1);
     ft->comp_seen_set = true;
 }
 
