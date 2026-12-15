@@ -311,7 +311,7 @@ static void test_insert_at_the_cursor(void)
 static void test_insert_that_does_not_fit(void)
 {
     struct pty_h h;
-    static char big[1 << 16];
+    static char big[1 << 19];
 
     if(!h_open(&h, "paste_insert_big", false)) return;
     CHECK(fytim_pump(h.ft) == FYTIM_OK);
@@ -319,6 +319,42 @@ static void test_insert_that_does_not_fit(void)
     memset(big, 'z', sizeof big - 1);
     CHECK(fytim_input_insert(h.ft, big) == FYTIM_ERR_NOMEM);
     CHECK(!strcmp(fytim_input(h.ft), "keep"));
+    h_close(&h);
+}
+
+/* A line of many kilobytes, as an editor gives it back, is kept whole. */
+static void test_long_text_is_kept(void)
+{
+    struct pty_h h;
+    static char text[100001];
+    size_t i;
+
+    if(!h_open(&h, "paste_set_long", false)) return;
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    for(i = 0; i < sizeof text - 1; i++) text[i] = i % 80 == 79 ? '\n' : 'a' + i % 26;
+    CHECK(fytim_set_input(h.ft, text) == FYTIM_OK);
+    CHECK(strlen(fytim_input(h.ft)) == sizeof text - 1);
+    CHECK(!strcmp(fytim_input(h.ft), text));
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    CHECK(!strcmp(fytim_input(h.ft), text));
+    h_close(&h);
+}
+
+/* A paste of many kilobytes reaches the input whole. */
+static void test_long_paste_reaches_the_input_whole(void)
+{
+    struct pty_h h;
+    static char text[30001];
+    size_t i;
+
+    if(!h_open(&h, "paste_long_whole", false)) return;
+    fytim_set_paste_filter(h.ft, filter, NULL);
+    reset(NULL);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    for(i = 0; i < sizeof text - 1; i++) text[i] = i % 64 == 63 ? '\n' : 'a' + i % 26;
+    paste(&h, text, 300);
+    CHECK(strlen(fytim_input(h.ft)) == sizeof text - 1);
+    CHECK(!strcmp(fytim_input(h.ft), text));
     h_close(&h);
 }
 
@@ -351,6 +387,8 @@ static const struct { const char *name; void (*fn)(void); } cases[] = {
     { "replacement_goes_at_the_cursor", test_replacement_goes_at_the_cursor },
     { "long_paste_is_not_filtered", test_long_paste_is_not_filtered },
     { "filter_can_be_removed", test_filter_can_be_removed },
+    { "long_text_is_kept", test_long_text_is_kept },
+    { "long_paste_reaches_the_input_whole", test_long_paste_reaches_the_input_whole },
 };
 
 int main(int argc, char **argv)
