@@ -287,6 +287,7 @@ struct fytim {
      * order fixes the stacking only; bands commit in completion order. */
     struct fytim_workband *wbands;
     struct fytim_surface  *keys;   /* the surface the keys go to, or NULL */
+    bool keys_pasting;             /* a paste to @keys goes on */
     /* The modes: tables of keys. @mode is the one the host selected; a
      * surface that holds the keys and an open popup select their own. */
     struct fytim_mode *modes[FYTIM_MODES_MAX];
@@ -2497,6 +2498,8 @@ enum fytim_result fytim_surface_granted_cols(const struct fytim_surface *sf,
 enum fytim_result fytim_surface_set_keys(struct fytim_surface *sf, bool take)
 {
     if(!sf) return FYTIM_ERR_INVALID;
+    /* The rest of a paste does not follow the keys to another holder. */
+    if(take && sf->owner->keys != sf) sf->owner->keys_pasting = false;
     if(take) sf->owner->keys = sf;
     else if(sf->owner->keys == sf) sf->owner->keys = NULL;
     return FYTIM_OK;
@@ -3046,7 +3049,8 @@ static bool act_focus_next_(struct fytim *ft, const struct key_ctx *kc)
     return true;
 }
 
-static void surface_keys_emit(struct fytim *ft, struct key_out *k);
+static void surface_keys_emit(struct fytim *ft, struct key_out *k,
+                              enum fytim_paste_part part);
 static void hist_prev(struct fytim *ft);
 static void hist_next(struct fytim *ft);
 static int cursor_on_first_line(const struct fytim *ft);
@@ -3475,7 +3479,7 @@ static int key_dispatch_(struct fytim *ft, struct fytim_mode *m, TimuiKey key,
     if(!nd) return 0;
     taken = nd->prefix;
     if(nd->has_action && nd->action[0]){
-        if(flush) surface_keys_emit(ft, flush);
+        if(flush) surface_keys_emit(ft, flush, FYTIM_PASTE_NONE);
         taken = action_run_(ft, nd->action, &kc) || nd->prefix;
     }
     if(nd->prefix && taken){
@@ -6265,18 +6269,38 @@ static char key_control_byte(uint32_t cp)
     return 0;
 }
 
-static void surface_keys_emit(struct fytim *ft, struct key_out *k)
+/* Give @k to the host as one chunk. The last part of a paste goes even when
+ * it is empty: the host needs it to end the paste. */
+static void surface_keys_emit(struct fytim *ft, struct key_out *k,
+                              enum fytim_paste_part part)
 {
+    struct fytim_event *ev;
     char *dup;
 
-    if(!k->len) return;
+    if(!k->len && part != FYTIM_PASTE_LAST) return;
     dup = malloc(k->len + 1);
     if(!dup){ k->len = 0; return; }
-    memcpy(dup, k->buf, k->len);
+    if(k->len) memcpy(dup, k->buf, k->len);
     dup[k->len] = '\0';
     ev_push(ft, FYTIM_EVENT_SURFACE_KEYS, dup, k->len, 0, 0);
-    ft->evq[(ft->ev_head + ft->ev_n - 1) % FYTIM_EVQ_CAP].surface = ft->keys;
+    ev = &ft->evq[(ft->ev_head + ft->ev_n - 1) % FYTIM_EVQ_CAP];
+    ev->surface = ft->keys;
+    ev->paste = part;
     k->len = 0;
+}
+
+/* The part of a paste that @rec is, after what came before it. */
+static enum fytim_paste_part paste_part(struct fytim *ft,
+                                        const TimuiInputRecord *rec)
+{
+    enum fytim_paste_part part;
+
+    if(ft->keys_pasting)
+        part = rec->paste_more ? FYTIM_PASTE_MIDDLE : FYTIM_PASTE_LAST;
+    else
+        part = rec->paste_more ? FYTIM_PASTE_FIRST : FYTIM_PASTE_WHOLE;
+    ft->keys_pasting = rec->paste_more != 0;
+    return part;
 }
 
 /*
@@ -6303,8 +6327,14 @@ static void surface_keys_collect(struct fytim *ft, TimuiFrame *f)
            key_dispatch_(ft, ft->mode_surface, rec.key, rec.codepoint,
                          rec.mods, &k))
             continue;
+        /* A paste is a chunk of its own: the host wraps it, not the keys
+         * around it. An empty end of nothing started is no paste. */
         if(rec.paste){
+            surface_keys_emit(ft, &k, FYTIM_PASTE_NONE);
+            if(!rec.paste_len && !rec.paste_more && !ft->keys_pasting)
+                continue;
             key_put(&k, rec.paste, rec.paste_len);
+            surface_keys_emit(ft, &k, paste_part(ft, &rec));
             continue;
         }
         if(rec.is_text){
@@ -6339,7 +6369,7 @@ static void surface_keys_collect(struct fytim *ft, TimuiFrame *f)
             key_put(&k, utf8, fytim_utf8_put_(utf8, rec.codepoint));
     }
 
-    surface_keys_emit(ft, &k);
+    surface_keys_emit(ft, &k, FYTIM_PASTE_NONE);
     free(k.buf);
 }
 

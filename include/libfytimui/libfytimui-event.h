@@ -115,6 +115,21 @@ enum fytim_clipboard_status {
     FYTIM_CLIPBOARD_FAILED       /* any other failure, or a broken answer */
 };
 
+/*
+ * The part of a paste that a FYTIM_EVENT_SURFACE_KEYS chunk carries. A paste
+ * is a chunk of its own, apart from the keys around it. A paste longer than
+ * the parser holds comes in parts: FIRST, MIDDLE as many as it takes, and
+ * LAST, which can be empty. A host that drives a terminal program wraps the
+ * paste in the markers of bracketed paste when the program asked for them.
+ */
+enum fytim_paste_part {
+    FYTIM_PASTE_NONE = 0,  /* typed keys, not a paste */
+    FYTIM_PASTE_WHOLE,     /* a whole paste */
+    FYTIM_PASTE_FIRST,     /* the start of a paste that goes on */
+    FYTIM_PASTE_MIDDLE,    /* more of it */
+    FYTIM_PASTE_LAST       /* the end of it */
+};
+
 struct fytim_event {
     enum fytim_event_type type;
 
@@ -129,6 +144,9 @@ struct fytim_event {
     /* FYTIM_EVENT_SURFACE_KEYS: the surface holding the keys. The bytes are
      * in text/text_len, with the same lifetime. */
     struct fytim_surface *surface;
+
+    /* FYTIM_EVENT_SURFACE_KEYS: the part of a paste that the bytes are. */
+    enum fytim_paste_part paste;
 
     /* FYTIM_EVENT_RESIZE: the new terminal geometry, in cells. */
     int width;
