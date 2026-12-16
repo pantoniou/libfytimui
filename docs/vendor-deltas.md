@@ -337,3 +337,21 @@ does not drop the bytes that came with it.
 
 Covered by `fytim.surface.keys.regression_held_paste_reaches_a_surface` and
 `fytim.surface.keys.regression_long_paste_reaches_a_surface`.
+
+## The input log marks the end of a paste
+
+**Files:** `core/include/timui.h`, `core/src/timui_input.c`, `core/src/timui_core.c`
+
+A paste that the parser does not hold, because no paste filter is set or
+because it is longer than the hold, goes in slices, and nothing said which
+slice was the last. A host that wraps a paste in the markers of bracketed
+paste for a program could not tell where to put the end marker. The
+`TIMUI_EVENT_PASTE` event gets `end`, set on a whole paste and on the slice
+that the terminator follows in the same feed. When the terminator comes in a
+later feed, the parser sends an empty event with `end` set; `paste_open` in
+the parser tells that a slice went without it. The input log gives the record
+of each slice but the last `paste_more`, and logs the empty end too.
+`test_paste_cross_feed_terminator` now expects the empty end.
+
+Covered by `fytim.surface.keys.split_terminator_ends_the_paste` and
+`fytim.surface.keys.unheld_paste_reaches_a_surface`.

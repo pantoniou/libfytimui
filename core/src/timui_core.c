@@ -61,6 +61,7 @@ static void ui_event_cb(void *ctx, const TimuiEvent *ev){
                                                  ev->as.paste.len) : NULL;
         queued = *ev;
         queued.as.paste.whole = 0;
+        queued.as.paste.end = 1;
         if(repl){
             queued.as.paste.ptr = repl;
             queued.as.paste.len = strlen(repl);
@@ -89,7 +90,11 @@ static void ui_event_cb(void *ctx, const TimuiEvent *ev){
         start = (size_t)ui->paste_len;
         room = sizeof(ui->paste_buf) - start;
         copy = orig_len < room ? orig_len : room;
-        if(copy == 0){ ui->events_dropped++; return; }
+        /* The empty end of a paste that went in slices still counts. */
+        if(copy == 0 && !(orig_len == 0 && ev->as.paste.end)){
+            ui->events_dropped++;
+            return;
+        }
         for(k = 0; k < copy; k++) ui->paste_buf[ui->paste_len++] = ev->as.paste.ptr[k];
         queued = *ev;
         queued.as.paste.ptr = ui->paste_buf + start;
@@ -732,16 +737,19 @@ static void timui_input_log_add_(Timui *ui, int is_text, TimuiKey key,
     r->mods      = mods;
 }
 /* Log pasted text as one record: a record for each character would fill the
- * bounded log with the first lines of a paste. @ptr lives in paste_buf. */
-static void timui_input_log_add_paste_(Timui *ui, const char *ptr, size_t len){
+ * bounded log with the first lines of a paste. @ptr lives in paste_buf. The
+ * empty end of a paste that went in slices is a record too. */
+static void timui_input_log_add_paste_(Timui *ui, const char *ptr, size_t len,
+                                       int more){
     TimuiInputRecord *r;
-    if(!ptr || !len) return;
+    if(!ptr || (!len && more)) return;
     if(ui->input_log_count >= (int)(sizeof(ui->input_log) / sizeof(ui->input_log[0])))
         return;
     timui_input_log_add_(ui, 1, TIMUI_KEY_UNKNOWN, 0, TIMUI_MOD_NONE);
     r = &ui->input_log[ui->input_log_count - 1];
     r->paste = ptr;
     r->paste_len = len;
+    r->paste_more = more;
 }
 TIMUI_API TimuiResult timui_input_push(Timui *ui, const void *data, size_t len){
     if(!ui || (!data && len)) return TIMUI_ERR_INVALID_ARGUMENT;
@@ -945,7 +953,8 @@ TIMUI_API TimuiResult timui_begin_result(Timui *ui, TimuiFrame **out_frame){
             } else if(ev.kind == TIMUI_EVENT_PASTE){
                 int start = ui->text_in_len;
                 timui_input_log_add_paste_(ui, ev.as.paste.ptr,
-                                           ev.as.paste.len);
+                                           ev.as.paste.len,
+                                           !ev.as.paste.end);
                 int n = timui_append_paste_bytes_(ui, ev.as.paste.ptr, ev.as.paste.len);
                 if(n > 0) timui_edit_add_text_(ui, start, n);
             } else if(ev.kind == TIMUI_EVENT_CURSOR_REPORT){

@@ -1107,8 +1107,12 @@ struct TimuiEvent {
     union {
         struct { TimuiKey key; uint32_t codepoint; uint32_t mods; TimuiKeyAction action; } key;
         struct { const char *ptr; size_t len; uint32_t codepoint; } text;
-        struct { const char *ptr; size_t len; int whole; } paste; /* whole: the
-            whole paste, held by the parser for the paste filter */
+        struct { const char *ptr; size_t len; int whole; int end; } paste;
+            /* whole: the whole paste, held by the parser for the paste
+             * filter. end: the paste ends with these bytes. A paste that the
+             * parser does not hold goes in slices; when its terminator comes
+             * in a later feed than its last slice, an empty event with end
+             * set marks its end. */
         struct { int x; int y; int button; int wheel_y; uint32_t mods;
                  int pressed; int released; int motion; } mouse;
         struct { int focused; } focus;
@@ -1159,6 +1163,7 @@ typedef struct {
     size_t      str_len;       /* bytes of the string, state 6 */
     int         hold;          /* hold a paste to give it whole */
     int         hold_off;      /* this paste is not held (too long, or late) */
+    int         paste_open;    /* a slice went, and the end did not */
     size_t      hold_len;
     uint64_t    hold_since_ms;
     char        hold_buf[TIMUI_PASTE_HOLD_MAX];
@@ -1189,8 +1194,10 @@ TIMUI_API uint64_t timui_now_ms(void);   /* monotonic milliseconds */
  *
  * The log is rebuilt by each timui_begin and holds keys and typed characters.
  * Pasted text is one record, whatever its length: @paste points to its bytes,
- * which stay valid until the next timui_begin. The log is bounded; input past
- * the bound is dropped rather than reordered.
+ * which stay valid until the next timui_begin. A paste that the parser does
+ * not hold whole comes in slices: @paste_more is set on each slice but the
+ * last, and the last can be empty. The log is bounded; input past the bound is
+ * dropped rather than reordered.
  */
 typedef struct {
     int      is_text;     /* a typed character or pasted text, not a key */
@@ -1199,6 +1206,7 @@ typedef struct {
     uint32_t mods;        /* TIMUI_MOD_* */
     const char *paste;    /* pasted text, or NULL */
     size_t   paste_len;   /* the bytes of @paste */
+    int      paste_more;  /* a later record continues this paste */
 } TimuiInputRecord;
 
 /*

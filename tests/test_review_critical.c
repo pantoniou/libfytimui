@@ -26,8 +26,12 @@ TIMUI_TEST(test_paste_cross_feed_terminator){
     TIMUI_CHECK(s.n == 1);
     TIMUI_CHECK(s.ev[0].kind == TIMUI_EVENT_PASTE);
     TIMUI_CHECK(s.ev[0].as.paste.len == 2);
+    TIMUI_CHECK(!s.ev[0].as.paste.end);
     timui_input_feed(&p, f2, sizeof f2, sink, &s);
-    TIMUI_CHECK(s.n == 1);  /* no new events — terminator completed cleanly */
+    /* The terminator gives only the empty end of the paste, no bytes. */
+    TIMUI_CHECK(s.n == 2);
+    TIMUI_CHECK(s.ev[1].kind == TIMUI_EVENT_PASTE);
+    TIMUI_CHECK(s.ev[1].as.paste.len == 0 && s.ev[1].as.paste.end);
 }
 
 /* C3: esc_since_ms == 0 sentinel — Esc at now_ms=0 must still time out */
