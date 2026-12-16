@@ -581,15 +581,54 @@ static char *paste_text(size_t len)
 }
 
 /*
+ * What a host that wraps pastes makes of the chunks: the bytes of the pastes
+ * in @paste, the keys outside them in @keys, and the count of pastes and of
+ * parts out of order.
+ */
+struct paste_log {
+    char  *paste;
+    size_t paste_len, paste_cap;
+    char   keys[64];
+    size_t keys_len;
+    bool   open;
+    int    pastes;
+    int    bad;
+};
+
+static void paste_log_add(struct paste_log *pl, const struct fytim_event *ev)
+{
+    bool first = ev->paste == FYTIM_PASTE_WHOLE ||
+                 ev->paste == FYTIM_PASTE_FIRST;
+    bool last = ev->paste == FYTIM_PASTE_WHOLE ||
+                ev->paste == FYTIM_PASTE_LAST;
+
+    if(ev->paste == FYTIM_PASTE_NONE){
+        if(pl->open) pl->bad++;
+        if(pl->keys_len + ev->text_len < sizeof pl->keys){
+            memcpy(pl->keys + pl->keys_len, ev->text, ev->text_len);
+            pl->keys_len += ev->text_len;
+        }
+        return;
+    }
+    if(first == pl->open) pl->bad++;
+    if(first) pl->pastes++;
+    if(pl->paste_len + ev->text_len <= pl->paste_cap){
+        memcpy(pl->paste + pl->paste_len, ev->text, ev->text_len);
+        pl->paste_len += ev->text_len;
+    }
+    pl->open = !last;
+}
+
+/*
  * Write @len bytes of input in pieces that a pipe takes, pump between them,
- * and collect what the surface @s was given in @out (@cap bytes). A frame
- * reads a few hundred bytes, so pump on after the input until @want bytes
- * came, or until twice the frames that read @len bytes at 128 a frame have
- * run. Returns the bytes collected.
+ * and collect what the surface @s was given in @out (@cap bytes), and in @pl
+ * when it is not NULL. A frame reads a few hundred bytes, so pump on after the
+ * input until @want bytes came, or until twice the frames that read @len
+ * bytes at 128 a frame have run. Returns the bytes collected.
  */
 static size_t type_long(struct harness *h, struct fytim_surface *s,
                         const char *in, size_t len, size_t want,
-                        char *out, size_t cap)
+                        char *out, size_t cap, struct paste_log *pl)
 {
     struct fytim_event ev;
     size_t sent = 0, n = 0, piece;
@@ -607,6 +646,7 @@ static size_t type_long(struct harness *h, struct fytim_surface *s,
         while(fytim_next_event(h->ft, &ev)){
             if(ev.type != FYTIM_EVENT_SURFACE_KEYS) continue;
             CHECK(ev.surface == s);
+            if(pl) paste_log_add(pl, &ev);
             if(n + ev.text_len <= cap){
                 memcpy(out + n, ev.text, ev.text_len);
                 n += ev.text_len;
@@ -619,10 +659,12 @@ static size_t type_long(struct harness *h, struct fytim_surface *s,
 /*
  * Paste @len bytes between "a" and "b" into a surface, with a paste filter
  * when @filter: the surface takes all of it, in order, and the markers of the
- * paste stay out.
+ * paste stay out. The parts of the paste make one paste, apart from the keys
+ * around it.
  */
 static void paste_into_surface(size_t len, bool filter)
 {
+    struct paste_log pl = { 0 };
     struct harness h;
     struct fytim_surface *s;
     char *text, *in, *got, *want;
@@ -637,7 +679,9 @@ static void paste_into_surface(size_t len, bool filter)
     in = malloc(len + 16);
     want = malloc(len + 2);
     got = malloc(len + 64);
-    if(!text || !in || !want || !got){ CHECK(0); goto out; }
+    pl.paste = malloc(len + 1);
+    pl.paste_cap = len + 1;
+    if(!text || !in || !want || !got || !pl.paste){ CHECK(0); goto out; }
     in_len = (size_t)sprintf(in, "a\x1b[200~");
     memcpy(in + in_len, text, len);
     in_len += len;
@@ -647,13 +691,18 @@ static void paste_into_surface(size_t len, bool filter)
     memcpy(want + 1, text, len);
     want[len + 1] = 'b';
     want_len = len + 2;
-    n = type_long(&h, s, in, in_len, want_len, got, len + 64);
+    n = type_long(&h, s, in, in_len, want_len, got, len + 64, &pl);
     if(n != want_len)
         printf("  got %zu bytes of %zu\n", n, want_len);
     CHECK(n == want_len);
     CHECK(n == want_len && memcmp(got, want, want_len) == 0);
+    CHECK(pl.keys_len == 2 && memcmp(pl.keys, "ab", 2) == 0);
+    CHECK(pl.paste_len == len && memcmp(pl.paste, text, len) == 0);
+    CHECK(pl.pastes == (len ? 1 : 0));
+    CHECK(!pl.open);
+    CHECK(pl.bad == 0);
 out:
-    free(text); free(in); free(want); free(got);
+    free(text); free(in); free(want); free(got); free(pl.paste);
     fytim_surface_close(s);
     h_close(&h);
 }
@@ -682,6 +731,64 @@ static void test_unheld_paste_reaches_a_surface(void)
 static void test_empty_paste_gives_nothing(void)
 {
     paste_into_surface(0, true);
+}
+
+/* A terminator split across two reads ends the paste with an empty last
+ * part, after the bytes of the paste went as its first. */
+static void test_split_terminator_ends_the_paste(void)
+{
+    struct fytim_event ev;
+    struct harness h;
+    struct fytim_surface *s;
+    enum fytim_paste_part parts[4];
+    int n = 0;
+    if(!h_open(&h)){ CHECK(0); return; }
+    s = fytim_surface_open(h.ft, 2, 8);
+    CHECK(fytim_surface_set_keys(s, true) == FYTIM_OK);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h);
+    h_keys(&h, "\x1b[200~abc\x1b[2", 12);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_keys(&h, "01~", 3);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h);
+    while(fytim_next_event(h.ft, &ev)){
+        if(ev.type != FYTIM_EVENT_SURFACE_KEYS) continue;
+        if(n < 4) parts[n] = ev.paste;
+        if(n == 0) CHECK(ev.text_len == 3 && memcmp(ev.text, "abc", 3) == 0);
+        if(n == 1) CHECK(ev.text_len == 0);
+        n++;
+    }
+    CHECK(n == 2);
+    CHECK(n == 2 && parts[0] == FYTIM_PASTE_FIRST);
+    CHECK(n == 2 && parts[1] == FYTIM_PASTE_LAST);
+    fytim_surface_close(s);
+    h_close(&h);
+}
+
+/* Typed keys are no paste. */
+static void test_typed_keys_are_no_paste(void)
+{
+    struct fytim_event ev;
+    struct harness h;
+    struct fytim_surface *s;
+    int n = 0;
+    if(!h_open(&h)){ CHECK(0); return; }
+    s = fytim_surface_open(h.ft, 2, 8);
+    CHECK(fytim_surface_set_keys(s, true) == FYTIM_OK);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h);
+    h_keys(&h, "abc\r", 4);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h);
+    while(fytim_next_event(h.ft, &ev)){
+        if(ev.type != FYTIM_EVENT_SURFACE_KEYS) continue;
+        CHECK(ev.paste == FYTIM_PASTE_NONE);
+        n++;
+    }
+    CHECK(n == 1);
+    fytim_surface_close(s);
+    h_close(&h);
 }
 
 static void test_null_safety(void)
@@ -717,6 +824,9 @@ static const struct case_ent cases[] = {
       test_regression_long_paste_reaches_a_surface },
     { "unheld_paste_reaches_a_surface",  test_unheld_paste_reaches_a_surface },
     { "empty_paste_gives_nothing",       test_empty_paste_gives_nothing },
+    { "split_terminator_ends_the_paste",
+      test_split_terminator_ends_the_paste },
+    { "typed_keys_are_no_paste",         test_typed_keys_are_no_paste },
     { "null_safety",                     test_null_safety },
 };
 

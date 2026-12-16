@@ -390,6 +390,7 @@ foreach(t typed_text_reaches_the_surface enter_is_a_return
           regression_held_paste_reaches_a_surface
           regression_long_paste_reaches_a_surface
           unheld_paste_reaches_a_surface empty_paste_gives_nothing
+          split_terminator_ends_the_paste typed_keys_are_no_paste
           null_safety)
     add_test(NAME fytim.surface.keys.${t}
              COMMAND test_fytim_surface_keys ${t})
