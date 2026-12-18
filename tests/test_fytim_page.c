@@ -520,6 +520,78 @@ static void test_a_drag_selects_text(void)
     h_close(&h);
 }
 
+static uint64_t dc_now_ms;
+
+static uint64_t dc_clock(void *user)
+{
+    (void)user;
+    return dc_now_ms;
+}
+
+/* Two presses on one cell of a text region, close in time, are a double
+ * click that names the region and the cell; a slow pair, a pair on two cells
+ * and a pair outside a text region are not, and a third press starts again. */
+static void test_a_double_click_names_the_region(void)
+{
+    struct fytim_event ev;
+    struct h_events evs;
+    struct harness h;
+
+    if(!h_open_alt(&h, false)){ CHECK(0); return; }
+    CHECK(page_with_text(&h));
+    dc_now_ms = 5000;
+    CHECK(fytim_set_clock(h.ft, dc_clock, NULL) == FYTIM_OK);
+    h_drain(&h, &evs);
+
+    h_click(&h, 5, 2);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h, &evs);
+    CHECK(!h_event(&evs, FYTIM_EVENT_DOUBLE_CLICK, NULL));
+    dc_now_ms += 200;
+    h_click(&h, 5, 2);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h, &evs);
+    CHECK(h_event(&evs, FYTIM_EVENT_DOUBLE_CLICK, &ev));
+    CHECK(ev.text && ev.text_len == 10 && !memcmp(ev.text, "transcript", 10));
+    CHECK(ev.row == 1 && ev.col == 3);
+    CHECK(!h_event(&evs, FYTIM_EVENT_SELECT, NULL));
+
+    /* The third press starts again. */
+    dc_now_ms += 100;
+    h_click(&h, 5, 2);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h, &evs);
+    CHECK(!h_event(&evs, FYTIM_EVENT_DOUBLE_CLICK, NULL));
+
+    /* Too slow. */
+    dc_now_ms += 1000;
+    h_click(&h, 5, 2);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h, &evs);
+    CHECK(!h_event(&evs, FYTIM_EVENT_DOUBLE_CLICK, NULL));
+
+    /* Two cells. */
+    dc_now_ms += 1000;
+    h_click(&h, 5, 2);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    dc_now_ms += 100;
+    h_click(&h, 6, 2);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h, &evs);
+    CHECK(!h_event(&evs, FYTIM_EVENT_DOUBLE_CLICK, NULL));
+
+    /* Outside every text region. */
+    dc_now_ms += 1000;
+    h_click(&h, 5, 0);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    dc_now_ms += 100;
+    h_click(&h, 5, 0);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    h_drain(&h, &evs);
+    CHECK(!h_event(&evs, FYTIM_EVENT_DOUBLE_CLICK, NULL));
+    h_close(&h);
+}
+
 /* A click is not a selection, and a drag that starts outside a text region
  * selects nothing. */
 static void test_a_click_or_a_drag_outside_selects_nothing(void)
@@ -1952,6 +2024,7 @@ static const struct { const char *name; void (*fn)(void); } cases[] = {
     { "a_drag_selects_text", test_a_drag_selects_text },
     { "a_click_or_a_drag_outside_selects_nothing",
       test_a_click_or_a_drag_outside_selects_nothing },
+    { "a_double_click_names_the_region", test_a_double_click_names_the_region },
     { "copy_needs_the_clipboard", test_copy_needs_the_clipboard },
     { "emit_sends_the_bytes", test_emit_sends_the_bytes },
     { "emit_is_written_whole_under_backpressure",

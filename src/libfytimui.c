@@ -303,6 +303,10 @@ struct fytim {
     char   chord_text[FYTIM_BINDING_NAME_MAX + 1];
     fytim_clock_fn clock_fn;
     void  *clock_user;
+    /* The last press on a text region of the page, for a double click. */
+    uint64_t dc_time;              /* ms of that press */
+    int    dc_x, dc_y;             /* its cell */
+    bool   dc_armed;               /* a press that a second one can pair with */
     int   wb_default_max;
     int   wb_finish_seq;
 
@@ -7274,6 +7278,53 @@ static void page_select(struct fytim *ft, TimuiFrame *f, bool pressed,
     ev->end_col = ft->sel_col1;
 }
 
+/* Two presses on one cell of a text region within FYTIM_DOUBLE_CLICK_MS are a
+ * double click: report the region and the cell, counted from it. A third press
+ * starts again, so a triple click is a double click and a click. */
+#define FYTIM_DOUBLE_CLICK_MS 400
+
+static void page_double_click(struct fytim *ft, int x, int y)
+{
+    const struct fytim_page_region *r;
+    struct fytim_event *ev;
+    uint64_t now;
+    const char *id;
+    char *text;
+    size_t i;
+
+    id = page_region_at(ft, x, y);
+    r = NULL;
+    if(id)
+        for(i = ft->page_nregions; i-- > 0; )
+            if(ft->page_regions[i].kind == FYTIM_PAGE_TEXT &&
+               !strcmp(ft->page_regions[i].id, id)){
+                r = &ft->page_regions[i];
+                break;
+            }
+    if(!r || r->width < 1 || r->height < 1 ||
+       x < r->col || x >= r->col + r->width ||
+       y < r->row || y >= r->row + r->height){
+        ft->dc_armed = false;
+        return;
+    }
+    now = clock_ms_(ft);
+    if(!ft->dc_armed || ft->dc_x != x || ft->dc_y != y ||
+       now - ft->dc_time > FYTIM_DOUBLE_CLICK_MS){
+        ft->dc_armed = true;
+        ft->dc_x = x;
+        ft->dc_y = y;
+        ft->dc_time = now;
+        return;
+    }
+    ft->dc_armed = false;
+    text = strdup(r->id);
+    if(!text) return;
+    ev_push(ft, FYTIM_EVENT_DOUBLE_CLICK, text, strlen(text), 0, 0);
+    ev = &ft->evq[(ft->ev_head + ft->ev_n - 1) % FYTIM_EVQ_CAP];
+    ev->row = y - r->row;
+    ev->col = x - r->col;
+}
+
 /* A click on an act region of the page, and a drag over a text region. The
  * library acts on nothing. */
 /* Returns true when a click was on an act of the page. */
@@ -7297,8 +7348,10 @@ static bool page_mouse(struct fytim *ft, TimuiFrame *f)
         text = strdup(r->id);
         if(text)
             ev_push(ft, FYTIM_EVENT_ACT, text, strlen(text), 0, 0);
+        ft->dc_armed = false;
         return true;
     }
+    page_double_click(ft, x, y);
     return false;
 }
 

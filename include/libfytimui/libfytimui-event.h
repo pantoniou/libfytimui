@@ -102,7 +102,13 @@ enum fytim_event_type {
     /* The answer to fytim_clipboard_request() ended. fytim_event.clipboard
      * says how. With FYTIM_CLIPBOARD_OK the bytes are in text/text_len, with
      * the lifetime of FYTIM_EVENT_LINE text; otherwise text is NULL. */
-    FYTIM_EVENT_CLIPBOARD
+    FYTIM_EVENT_CLIPBOARD,
+    /* Two presses of the first button on one cell of a text region of the
+     * page, close in time (400 ms), and off any act. The id of the region is
+     * in text/text_len, with the lifetime of FYTIM_EVENT_LINE text; @row and
+     * @col are the cell, counted from the region. A press that begins a
+     * drag still reports its selection as FYTIM_EVENT_SELECT. */
+    FYTIM_EVENT_DOUBLE_CLICK
 };
 
 enum fytim_clipboard_status {
@@ -159,7 +165,8 @@ struct fytim_event {
     int delta;
 
     /* FYTIM_EVENT_SURFACE_CLICK: the cell of the head text.
-     * FYTIM_EVENT_SELECT: the cell the selection started on. */
+     * FYTIM_EVENT_SELECT: the cell the selection started on.
+     * FYTIM_EVENT_DOUBLE_CLICK: the cell, counted from its region. */
     int row;
     int col;
 
