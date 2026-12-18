@@ -7283,7 +7283,7 @@ static void page_select(struct fytim *ft, TimuiFrame *f, bool pressed,
  * starts again, so a triple click is a double click and a click. */
 #define FYTIM_DOUBLE_CLICK_MS 400
 
-static void page_double_click(struct fytim *ft, int x, int y)
+static void page_double_click(struct fytim *ft, int x, int y, int clicks)
 {
     const struct fytim_page_region *r;
     struct fytim_event *ev;
@@ -7308,6 +7308,9 @@ static void page_double_click(struct fytim *ft, int x, int y)
         return;
     }
     now = clock_ms_(ft);
+    /* Two presses that one frame read together are a double click. */
+    if(clicks >= 2) ft->dc_armed = true, ft->dc_x = x, ft->dc_y = y,
+                    ft->dc_time = now;
     if(!ft->dc_armed || ft->dc_x != x || ft->dc_y != y ||
        now - ft->dc_time > FYTIM_DOUBLE_CLICK_MS){
         ft->dc_armed = true;
@@ -7351,7 +7354,7 @@ static bool page_mouse(struct fytim *ft, TimuiFrame *f)
         ft->dc_armed = false;
         return true;
     }
-    page_double_click(ft, x, y);
+    page_double_click(ft, x, y, timui_mouse_click_count(f));
     return false;
 }
 

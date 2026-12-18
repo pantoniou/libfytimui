@@ -601,6 +601,37 @@ static void test_a_double_click_names_the_region(void)
     h_close(&h);
 }
 
+/* Two presses that one frame reads together, as a slow frame or a pty driver
+ * delivers them, are a double click. */
+static void test_a_double_click_in_one_frame(void)
+{
+    struct fytim_event ev;
+    struct harness h;
+    int doubles = 0;
+
+    if(!h_open_alt(&h, false)){ CHECK(0); return; }
+    CHECK(page_with_text(&h));
+    dc_now_ms = 9000;
+    CHECK(fytim_set_clock(h.ft, dc_clock, NULL) == FYTIM_OK);
+    while(fytim_next_event(h.ft, &ev))
+        ;
+    h_click(&h, 5, 2);
+    h_click(&h, 5, 2);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    while(fytim_next_event(h.ft, &ev))
+        if(ev.type == FYTIM_EVENT_DOUBLE_CLICK) doubles++;
+    CHECK(doubles == 1);
+    /* Two cells in one frame are not. */
+    h_click(&h, 5, 2);
+    h_click(&h, 6, 2);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    doubles = 0;
+    while(fytim_next_event(h.ft, &ev))
+        if(ev.type == FYTIM_EVENT_DOUBLE_CLICK) doubles++;
+    CHECK(doubles == 0);
+    h_close(&h);
+}
+
 /* A click is not a selection, and a drag that starts outside a text region
  * selects nothing. */
 static void test_a_click_or_a_drag_outside_selects_nothing(void)
@@ -2034,6 +2065,7 @@ static const struct { const char *name; void (*fn)(void); } cases[] = {
     { "a_click_or_a_drag_outside_selects_nothing",
       test_a_click_or_a_drag_outside_selects_nothing },
     { "a_double_click_names_the_region", test_a_double_click_names_the_region },
+    { "a_double_click_in_one_frame", test_a_double_click_in_one_frame },
     { "copy_needs_the_clipboard", test_copy_needs_the_clipboard },
     { "emit_sends_the_bytes", test_emit_sends_the_bytes },
     { "emit_is_written_whole_under_backpressure",

@@ -840,6 +840,7 @@ TIMUI_API TimuiResult timui_begin_result(Timui *ui, TimuiFrame **out_frame){
     ui->mouse_wheel_x = -1;
     ui->mouse_wheel_y = -1;
     ui->mouse_clicked = 0;
+    ui->mouse_click_n = 0;
     {
         TimuiEvent ev;
         TimuiEvent focus_events[sizeof(ui->events) / sizeof(ui->events[0])];
@@ -866,6 +867,10 @@ TIMUI_API TimuiResult timui_begin_result(Timui *ui, TimuiFrame **out_frame){
                     timui_interact_set_mouse(&ui->ia, mx, my, down);
                     if(!ev.as.mouse.motion && ev.as.mouse.button == 0 && ev.as.mouse.pressed){
                         saw_mouse_press = 1;
+                        ui->mouse_click_n = (ui->mouse_clicked &&
+                                             ui->mouse_click_x == mx &&
+                                             ui->mouse_click_y == my)
+                                            ? ui->mouse_click_n + 1 : 1;
                         ui->mouse_click_x = mx;
                         ui->mouse_click_y = my;
                         ui->mouse_clicked = 1;
@@ -1344,6 +1349,12 @@ TIMUI_API int timui_mouse_clicked(const TimuiFrame *f, int *out_x, int *out_y){
     if(out_x) *out_x = f->ui->mouse_click_x;
     if(out_y) *out_y = f->ui->mouse_click_y;
     return 1;
+}
+/* Local delta: how many presses of the first button landed on the cell of
+ * timui_mouse_clicked in this frame. Two presses that a slow frame read
+ * together are still two. */
+TIMUI_API int timui_mouse_click_count(const TimuiFrame *f){
+    return (f && f->ui && f->ui->mouse_clicked) ? f->ui->mouse_click_n : 0;
 }
 TIMUI_API int timui_mouse_state(const TimuiFrame *f, int *out_x, int *out_y, int *out_down){
     if(!f || !f->ui) return 0;

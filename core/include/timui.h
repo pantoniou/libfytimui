@@ -1243,6 +1243,8 @@ TIMUI_API TimuiStr timui_text_input(const TimuiFrame *f);
 TIMUI_API int      timui_mouse_wheel(const TimuiFrame *f);
 /* 1 (+ 0-based cell in out_x/out_y) if a button was pressed this frame. */
 TIMUI_API int      timui_mouse_clicked(const TimuiFrame *f, int *out_x, int *out_y);
+/* Presses of the first button on the cell of timui_mouse_clicked, this frame. */
+TIMUI_API int      timui_mouse_click_count(const TimuiFrame *f);
 /* Current pointer cell and whether a button is held, as tracked by the frame.
  * Returns 1 when the state is valid (0 for a NULL/detached frame); every
  * out-pointer is optional. timui_mouse_clicked reports only the press edge --

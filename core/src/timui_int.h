@@ -154,6 +154,7 @@ struct Timui {
     int               mouse_x, mouse_y;   /* last reported cell (0-based) */
     int               mouse_clicked;      /* a button press occurred this frame */
     int               mouse_click_x, mouse_click_y; /* press cell for mouse_clicked */
+    int               mouse_click_n;   /* presses on that cell in this frame */
     /* F1.4: hardware cursor request for the focused input. cursor_visible is a
      * per-frame request (reset in timui_begin, set by the focused input);
      * cursor_shown tracks what's on the terminal so a hide is emitted once. */
