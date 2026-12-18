@@ -550,11 +550,20 @@ static void test_a_double_click_names_the_region(void)
     dc_now_ms += 200;
     h_click(&h, 5, 2);
     CHECK(fytim_pump(h.ft) == FYTIM_OK);
-    h_drain(&h, &evs);
-    CHECK(h_event(&evs, FYTIM_EVENT_DOUBLE_CLICK, &ev));
-    CHECK(ev.text && ev.text_len == 10 && !memcmp(ev.text, "transcript", 10));
-    CHECK(ev.row == 1 && ev.col == 3);
-    CHECK(!h_event(&evs, FYTIM_EVENT_SELECT, NULL));
+    /* The text of an event lasts to the next one: read it as it comes. */
+    {
+        int doubles = 0, selects = 0;
+
+        while(fytim_next_event(h.ft, &ev)){
+            if(ev.type == FYTIM_EVENT_SELECT) selects++;
+            if(ev.type != FYTIM_EVENT_DOUBLE_CLICK) continue;
+            doubles++;
+            CHECK(ev.text && ev.text_len == 10 &&
+                  !memcmp(ev.text, "transcript", 10));
+            CHECK(ev.row == 1 && ev.col == 3);
+        }
+        CHECK(doubles == 1 && selects == 0);
+    }
 
     /* The third press starts again. */
     dc_now_ms += 100;
