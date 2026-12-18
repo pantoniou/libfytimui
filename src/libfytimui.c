@@ -6610,7 +6610,8 @@ static const struct fytim_page_region *page_text_region(const struct fytim *ft,
 
     if(!ft->page_set || !id || !*id) return NULL;
     for(i = 0; i < ft->page_nregions; i++)
-        if(ft->page_regions[i].kind == FYTIM_PAGE_TEXT &&
+        if((ft->page_regions[i].kind == FYTIM_PAGE_TEXT ||
+            ft->page_regions[i].kind == FYTIM_PAGE_SLOT) &&
            ft->page_regions[i].width > 0 && ft->page_regions[i].height > 0 &&
            !strcmp(ft->page_regions[i].id, id))
             return &ft->page_regions[i];
@@ -7244,7 +7245,8 @@ static void page_select(struct fytim *ft, TimuiFrame *f, bool pressed,
         fytim_selection_clear(ft);
         for(i = 0; i < ft->page_nregions; i++){
             r = &ft->page_regions[i];
-            if(r->kind != FYTIM_PAGE_TEXT || r->width < 1 || r->height < 1 ||
+            if((r->kind != FYTIM_PAGE_TEXT && r->kind != FYTIM_PAGE_SLOT) ||
+               r->width < 1 || r->height < 1 ||
                py < r->row || py >= r->row + r->height ||
                px < r->col || px >= r->col + r->width)
                 continue;
@@ -7252,7 +7254,9 @@ static void page_select(struct fytim *ft, TimuiFrame *f, bool pressed,
             ft->sel_row0 = ft->sel_row1 = py - r->row;
             ft->sel_col0 = ft->sel_col1 = px - r->col;
             ft->sel_dragging = true;
-            break;
+            /* No break: a later region stands on an earlier one, as a tile
+             * stands on the canvas of a page, so the last that holds the
+             * cell is the one the user pressed. */
         }
     }
     if(!ft->sel_dragging) return;

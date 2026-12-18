@@ -64,8 +64,9 @@ enum fytim_event_type {
      * action is in text/text_len, with the lifetime of FYTIM_EVENT_LINE
      * text. */
     FYTIM_EVENT_KEY,
-    /* A drag over a text region of the page ended. The id of the region is
-     * in text/text_len, with the lifetime of FYTIM_EVENT_LINE text; @row and
+    /* A drag over a text or slot region of the page ended. When regions
+     * overlap, the last one that holds the cell is the region: a tile on the
+     * canvas of a page. Its id is in text/text_len, with the lifetime of FYTIM_EVENT_LINE text; @row and
      * @col are the cell it started on and @end_row and @end_col the cell it
      * ended on, counted from the region. The host knows the text there and
      * copies it with fytim_copy(). */
