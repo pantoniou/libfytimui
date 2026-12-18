@@ -520,6 +520,39 @@ static void test_a_drag_selects_text(void)
     h_close(&h);
 }
 
+/* A slot reports a drag too, and a slot that stands on another is the one the
+ * drag names: a tile on the canvas of a page. */
+static void test_a_drag_selects_in_the_top_slot(void)
+{
+    struct fytim_page_region r[2] = {
+        { .id = "canvas", .kind = FYTIM_PAGE_SLOT,
+          .row = 0, .col = 0, .width = 40, .height = 8 },
+        { .id = "screen:1", .kind = FYTIM_PAGE_SLOT,
+          .row = 2, .col = 4, .width = 20, .height = 3 },
+    };
+    struct fytim_event ev;
+    struct h_events evs;
+    struct harness h;
+    char buf[16384];
+
+    if(!h_open_alt(&h, false)){ CHECK(0); return; }
+    CHECK(fytim_page_set(h.ft, "a\nb\nc\nd\n", 8, r, 2) == FYTIM_OK);
+    CHECK(fytim_pump(h.ft) == FYTIM_OK);
+    (void)h_out(&h, buf, sizeof buf);
+    h_drain(&h, &evs);
+    h_drag(&h, 6, 3, 10, 3);
+    h_drain(&h, &evs);
+    CHECK(h_event(&evs, FYTIM_EVENT_SELECT, &ev));
+    CHECK(ev.text && ev.text_len == 8 && !memcmp(ev.text, "screen:1", 8));
+    CHECK(ev.row == 1 && ev.col == 2 && ev.end_row == 1 && ev.end_col == 6);
+    /* Off the tile, the canvas is the region. */
+    h_drag(&h, 1, 6, 5, 6);
+    h_drain(&h, &evs);
+    CHECK(h_event(&evs, FYTIM_EVENT_SELECT, &ev));
+    CHECK(ev.text && ev.text_len == 6 && !memcmp(ev.text, "canvas", 6));
+    h_close(&h);
+}
+
 static uint64_t dc_now_ms;
 
 static uint64_t dc_clock(void *user)
@@ -2062,6 +2095,7 @@ static const struct { const char *name; void (*fn)(void); } cases[] = {
     { "the_alt_screen_takes_the_terminal",
       test_the_alt_screen_takes_the_terminal },
     { "a_drag_selects_text", test_a_drag_selects_text },
+    { "a_drag_selects_in_the_top_slot", test_a_drag_selects_in_the_top_slot },
     { "a_click_or_a_drag_outside_selects_nothing",
       test_a_click_or_a_drag_outside_selects_nothing },
     { "a_double_click_names_the_region", test_a_double_click_names_the_region },

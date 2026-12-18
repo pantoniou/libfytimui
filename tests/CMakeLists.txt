@@ -326,7 +326,7 @@ foreach(t a_page_is_set_and_cleared a_page_replaces_the_band_stack
           regression_a_click_below_the_top_finds_its_act
           regression_a_commit_moves_the_band_down
           regression_a_stray_cursor_report_is_ignored
-          the_alt_screen_takes_the_terminal a_drag_selects_text
+          the_alt_screen_takes_the_terminal a_drag_selects_text a_drag_selects_in_the_top_slot
           a_click_or_a_drag_outside_selects_nothing
           copy_needs_the_clipboard copy_is_written_whole_under_backpressure
           emit_sends_the_bytes emit_is_written_whole_under_backpressure
